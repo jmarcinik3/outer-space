@@ -18,7 +18,6 @@ import type { TourStep } from './Tour';
 
 const CELL = 64; // px per quadrant
 const MARGIN = 4; // empty cells around the galaxy: the scroll and drag extent
-const ZOOM_MIN = 0.4;
 const ZOOM_MAX = 2;
 const EDGE = 36; // px from the board edge where a dragged card scrolls the board
 
@@ -243,9 +242,23 @@ export default function SolverView() {
     turning.current = { cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), rot0: pose.rot };
   };
 
+  // Furthest zoom out: the whole board plus one card (2 cells) of empty space on every side fits the window.
+  const zoomMin = () => {
+    const v = viewEl.current;
+    if (!v) return 1;
+    const fit = Math.min(v.clientWidth / ((maxX - minX + 5) * CELL), v.clientHeight / ((maxY - minY + 5) * CELL));
+    return Math.min(fit, 1);
+  };
+  const [floor, setFloor] = useState(0); // zoomMin() kept in state for the Zoom out button (refs are not read during render)
+  useEffect(() => {
+    const f = () => setFloor(zoomMin());
+    f();
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, [maxX - minX, maxY - minY]); // eslint-disable-line react-hooks/exhaustive-deps
   // Zoom about a screen point (wheel, pinch centre, or the board centre for the buttons).
   const zoomAt = (z: number, cx: number, cy: number) => {
-    const nz = clamp(z, ZOOM_MIN, ZOOM_MAX);
+    const nz = clamp(z, zoomMin(), ZOOM_MAX);
     if (nz === zoom) return;
     const r = boardEl.current!.getBoundingClientRect();
     anchor.current = { px: (cx - r.left) / zoom, py: (cy - r.top) / zoom, cx, cy };
@@ -790,7 +803,7 @@ export default function SolverView() {
         <ZoomIcon plus />
         <span className="lbl">Zoom in</span>
       </button>
-      <button type="button" title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(0.8)}>
+      <button type="button" title="Zoom out" aria-label="Zoom out" disabled={zoom <= floor + 1e-6} onClick={() => zoomBy(0.8)}>
         <ZoomIcon />
         <span className="lbl">Zoom out</span>
       </button>

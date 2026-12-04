@@ -11,7 +11,7 @@ Client-only helper for the card game Outer Space: best-move solver + card editor
 
 ## Map (read a file only when you need it)
 - `src/App.tsx`: renders `SharedDefs` once; two tabs (switching scrolls to top), Galaxy (SolverView) and Card Forge (Playground).
-- `src/components/SolverView.tsx`: board in a fixed-size scroll window (zoom 0.4-2 via wheel/pinch/buttons, drag empty space pans, dragged card auto-scrolls at the edge; extent `MARGIN` cells), hand (one scrolling row with edge fades; mouse drag/wheel scroll), goal cards (hover fades unrelated elements, Connections shows rings), placement.
+- `src/components/SolverView.tsx`: board in a fixed-size scroll window (zoom 2 down to "board + one card of margin fits", via wheel/pinch/buttons, drag empty space pans, dragged card auto-scrolls at the edge; extent `MARGIN` cells), hand (one scrolling row with edge fades; mouse drag/wheel scroll), goal cards (hover fades unrelated elements, Connections shows rings), placement.
 - `src/components/Playground.tsx`: card editor page (random/clear/save tools, validity pill, deck).
 - `src/components/deck.tsx`: `DEFAULT_CARDS` (presets), `loadCustom`/`storeCustom` (`os-deck`), `DeckView` (All/Game/Custom filter). Used by Playground (load) and Solver hand (+ adds).
 - `src/components/ControlsPanel.tsx`: `KeyboardIcon`, `TourIcon`, floating `ControlsPanel` (Playground `CONTROLS`, Solver `SOLVER_CONTROLS`).
