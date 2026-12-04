@@ -860,6 +860,7 @@ export function CardEditor({
       onClick={() => setHelp(!help)}
     >
       <KeyboardIcon />
+      <span className="lbl">Controls</span>
     </button>
   );
   const helpEl = help && <ControlsPanel items={CONTROLS} onClose={() => setHelp(false)} />;
@@ -869,6 +870,7 @@ export function CardEditor({
         {helpBtn}
         <button type="button" title="Tour of the controls" aria-label="Tour of the controls" onClick={() => setTour(true)}>
           <TourIcon />
+          <span className="lbl">Tour</span>
         </button>
         {tour && <Tour steps={TOUR} onClose={endTour} />}
       </div>

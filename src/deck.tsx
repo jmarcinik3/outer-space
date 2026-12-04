@@ -55,7 +55,7 @@ export function DeckView({ custom, onPick, onRemove, pickTitle, initial = 'all' 
         {tab('custom', 'Custom', custom.length)}
       </div>
       {shown.length === 0 ? (
-        <p style={{ fontSize: 13, color: '#aab', margin: '6px 0 0' }}>No saved cards yet. Use the save button in the card playground.</p>
+        <p style={{ fontSize: 13, color: '#aab', margin: '6px 0 0' }}>No saved cards yet. Use the save button in the Card Forge.</p>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
           {shown.map(({ card, mine }) => (

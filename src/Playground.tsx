@@ -77,9 +77,11 @@ export default function Playground() {
                 <circle key={`${x}${y}`} cx={x} cy={y} r="1.4" fill="currentColor" stroke="none" />
               ))}
             </svg>
+            <span className="lbl">Random</span>
           </button>
           <button type="button" title="Rotate card (R)" aria-label="Rotate card" onClick={() => turn(1)}>
             <RotateIcon />
+            <span className="lbl">Rotate</span>
           </button>
           <button type="button" title="Clear the card" aria-label="Clear the card" onClick={() => {
             setCard(blank());
@@ -88,12 +90,14 @@ export default function Playground() {
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
             </svg>
+            <span className="lbl">Clear</span>
           </button>
           <button type="button" title={canSave ? 'Save card to deck' : 'Only a valid, non-empty card can be saved'} aria-label="Save card to deck" disabled={!canSave} onClick={() => setDeck([...deck, { ...card, id: Date.now() }])}>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="4" y="3" width="12" height="16" rx="2" />
               <path d="M8 21h10a2 2 0 0 0 2-2V7M10 8v6M7 11h6" />
             </svg>
+            <span className="lbl">Save</span>
           </button>
     </>
   );

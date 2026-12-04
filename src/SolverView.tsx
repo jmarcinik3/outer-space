@@ -10,7 +10,7 @@ import { GOALS, scorersFor } from './games/outerSpace/scorers';
 import { describe, solve } from './games/outerSpace/solver';
 import type { Move, OuterSpaceState, PlacedCard, Rot, ScorerId } from './games/outerSpace/types';
 import { cardProblems } from './games/outerSpace/validate';
-import type { Card, RankedMove } from './games/outerSpace/types';
+import type { Card } from './games/outerSpace/types';
 import { ControlsPanel, KeyboardIcon, RotateIcon, TourIcon } from './ControlsPanel';
 import { DeckView, loadCustom } from './deck';
 import { Tour } from './Tour';
@@ -45,6 +45,24 @@ const SOLVER_CONTROLS: [string, string][] = [
   ['Hand', 'Click a card to make it the waiting card. + adds a card from the deck, × removes one.'],
 ];
 
+const PlaceIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M12 2v7M8.5 5.5L12 9l3.5-3.5" />
+  </svg>
+);
+const BestIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+    <path d="M12 3l2.2 5.6L20 9.3l-4.5 3.8 1.4 5.9L12 15.8 7.1 19l1.4-5.9L4 9.3l5.8-.7z" />
+  </svg>
+);
+const ResetIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+    <path d="M5 12a7 7 0 1 0 2.2-5.1" />
+    <path d="M3 4v5h5" />
+  </svg>
+);
+
 // Guided tour of the solver, in the order a new user meets things.
 const SOLVER_TOUR: TourStep[] = [
   { target: 'board', title: 'The galaxy', text: 'Cards already played. Drag empty space (or one finger) to pan; scroll or pinch to zoom. The edges fade where there is more to see.' },
@@ -78,7 +96,6 @@ const Tile = ({ p, ghost, style, focus }: { p: PlacedCard; ghost?: boolean; styl
 export default function SolverView() {
   const [state, setState] = useState<OuterSpaceState>(exampleState);
   const [pose, setPose] = useState<Pose>({ cardId: state.hand[0]?.id ?? -1, rot: 0, x: 0, y: 1 });
-  const [best, setBest] = useState<RankedMove<Move>[]>([]);
   const dragging = useRef(false);
   const [hoverGoal, setHoverGoal] = useState<ScorerId>();
   // Phones: goal cards go in a row of five above the board instead of a tall column.
@@ -137,7 +154,6 @@ export default function SolverView() {
   const scorers = useMemo(() => scorersFor(state.activeScorers, state.nebulaColor), [state]);
   const setGoals = (activeScorers: ScorerId[], nebulaColor = state.nebulaColor) => {
     setState({ ...state, activeScorers, nebulaColor });
-    setBest([]);
   };
   const toggleGoal = (id: ScorerId) =>
     setGoals(state.activeScorers.includes(id) ? state.activeScorers.filter((g) => g !== id) : [...state.activeScorers, id]);
@@ -322,7 +338,6 @@ export default function SolverView() {
   const show = (m: Move) => setPose({ cardId: m.card.id, rot: m.rot, x: m.x, y: m.y });
   const findBest = () => {
     const top = solve(state, { top: 1 });
-    setBest(top);
     if (top[0]) show(top[0].move);
   };
 
@@ -332,7 +347,6 @@ export default function SolverView() {
     const placed: PlacedCard = { ...card, x: pose.x, y: pose.y, rot: pose.rot, supermassive: result.supermassive };
     setState({ ...state, placed: [...state.placed, placed], hand });
     setPose({ cardId: hand[0]?.id ?? -1, rot: 0, x: pose.x, y: pose.y });
-    setBest([]);
   };
 
   // R rotates, arrows move the card inside the board window, Enter places it. Re-bound each render for fresh state.
@@ -356,7 +370,6 @@ export default function SolverView() {
     const s = { ...exampleState(), activeScorers: state.activeScorers, nebulaColor: state.nebulaColor };
     setState(s);
     setPose({ cardId: s.hand[0].id, rot: 0, x: 0, y: 1 });
-    setBest([]);
   };
 
   const ghost: PlacedCard = { ...card, x: pose.x, y: pose.y, rot: pose.rot, supermassive: false };
@@ -448,13 +461,13 @@ export default function SolverView() {
   );
   const boardEl_ = (
     // Fixed-size window: adding cards never resizes it; the board scrolls and zooms inside.
-    <div data-tour="board" style={{ position: 'relative', width: 'fit-content' }}>
+    <div data-tour="board" style={{ position: 'relative', width: 0, minWidth: '100%' }}>
     <div
       ref={viewEl}
       className="no-scrollbar"
       onScroll={updateFades}
       style={{
-        width: 'min(560px, calc(100vw - 32px))', aspectRatio: '1', overflow: 'auto', touchAction: 'none',
+        width: '100%', aspectRatio: '1', overflow: 'auto', touchAction: 'none',
         background: '#070816', border: '1px solid #445', borderRadius: 8, boxSizing: 'border-box',
       }}
       onPointerDown={panDown}
@@ -628,13 +641,19 @@ export default function SolverView() {
     </div>
   );
   const toolbar = (
-    <div data-tour="actions" style={{ marginTop: 10 }}>
-        <button onClick={place} disabled={!result.legal}>
-          Place card
-        </button>{' '}
-        <button onClick={findBest}>Find best move</button>{' '}
-        <button onClick={reset}>Reset example</button>
-        {best[0] && <p style={{ maxWidth: 520 }}>{best[0].explanation}</p>}
+    <div data-tour="actions" className="actbar">
+      <button className="primary" title="Place card (Enter)" aria-label="Place card" onClick={place} disabled={!result.legal}>
+        <PlaceIcon />
+        <span className="lbl">Place card</span>
+      </button>
+      <button title="Find best move" aria-label="Find best move" onClick={findBest}>
+        <BestIcon />
+        <span className="lbl">Find best move</span>
+      </button>
+      <button title="Reset example" aria-label="Reset example" onClick={reset}>
+        <ResetIcon />
+        <span className="lbl">Reset example</span>
+      </button>
     </div>
   );
   // New ids stay unique across table and hand, so one deck card can be added more than once.
@@ -642,16 +661,14 @@ export default function SolverView() {
     const id = Math.max(0, ...state.placed.map((p) => p.id), ...state.hand.map((h) => h.id)) + 1;
     setState({ ...state, hand: [...state.hand, { ...c, id }] });
     setPose({ ...pose, cardId: id });
-    setBest([]);
   };
   const removeFromHand = (id: number) => {
     const hand = state.hand.filter((h) => h.id !== id);
     setState({ ...state, hand });
     if (pose.cardId === id) setPose({ ...pose, cardId: hand[0].id });
-    setBest([]);
   };
   const handEl = (
-    <div data-tour="hand" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '8px 12px', background: '#15133f', border: '1px solid #445', borderRadius: 10, width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box' }}>
+    <div data-tour="hand" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '8px 12px', background: '#15133f', border: '1px solid #445', borderRadius: 10, boxSizing: 'border-box' }}>
         <b style={{ fontSize: 13, color: '#aab' }}>Hand</b>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {state.hand.map((c) => {
@@ -717,19 +734,24 @@ export default function SolverView() {
       <span data-tour="zoom" style={{ display: 'inline-flex', gap: 'inherit' }}>
       <button type="button" title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(1.25)}>
         <ZoomIcon plus />
+        <span className="lbl">Zoom in</span>
       </button>
       <button type="button" title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(0.8)}>
         <ZoomIcon />
+        <span className="lbl">Zoom out</span>
       </button>
       <button type="button" title="Rotate card (R)" aria-label="Rotate card" onClick={() => rotate(1)}>
         <RotateIcon />
+        <span className="lbl">Rotate</span>
       </button>
       </span>
       <button type="button" data-tour="help" className={help ? 'armed' : ''} title="Controls" aria-label="Controls" aria-expanded={help} onClick={() => setHelp(!help)}>
         <KeyboardIcon />
+        <span className="lbl">Controls</span>
       </button>
-      <button type="button" title="Tour of the solver" aria-label="Tour of the solver" onClick={() => setTour(true)}>
+      <button type="button" title="Tour of the galaxy" aria-label="Tour of the galaxy" onClick={() => setTour(true)}>
         <TourIcon />
+        <span className="lbl">Tour</span>
       </button>
       {tour && <Tour steps={SOLVER_TOUR} onClose={endTour} />}
     </div>
@@ -743,14 +765,15 @@ export default function SolverView() {
     <div>
       {help && <ControlsPanel items={SOLVER_CONTROLS} onClose={() => setHelp(false)} />}
       <div style={row}>
-        <div>
+        {/* one column width: the widest of tool row, board, hand and dock; all stretch to it */}
+        <div style={{ display: 'grid', width: 'fit-content', maxWidth: '100%', minWidth: 'min(560px, calc(100vw - 32px))' }}>
           {toolsEl}
           {!side && totalBox}
-          {!side && <div style={{ marginBottom: 10 }}>{goals(rowSize, 5)}</div>}
+          {!side && <div style={{ marginBottom: 10, width: 0, minWidth: '100%' }}>{goals(rowSize, 5)}</div>}
           {boardEl_}
           {handEl}
-          {deckEl}
           {toolbar}
+          {deckEl}
         </div>
         {side && (
           <div>

@@ -10,7 +10,7 @@ Client-only helper for the card game Outer Space: best-move solver + card editor
 - Vite sometimes serves a stale module after a big rewrite (blank page, "does not provide an export named 'default'"): touch the file.
 
 ## Map (read a file only when you need it)
-- `src/App.tsx`: two tabs, Solver and Card playground.
+- `src/App.tsx`: two tabs, Galaxy (SolverView) and Card Forge (Playground).
 - `src/SolverView.tsx`: board in a fixed-size scroll window (zoom 0.4-2 via wheel/pinch/buttons, drag empty space pans, dragged card auto-scrolls at the edge; extent `MARGIN` cells), hand, goal cards (hover fades unrelated elements, Connections shows rings), placement.
 - `src/Playground.tsx`: card editor page (random/clear/save tools, validity pill, deck).
 - `src/deck.tsx`: `DEFAULT_CARDS` (presets), `loadCustom`/`storeCustom` (`os-deck`), `DeckView` (All/Game/Mine filter). Used by Playground (load) and Solver hand (+ adds).
