@@ -1,0 +1,44 @@
+# Subagents
+Default subagents to model="haiku" for data gathering, model="sonnet" for analysis and judgment calls. Reserve model="opus" for complex multi-step reasoning.
+
+# Outer Space helper
+Client-only helper for the card game Outer Space: best-move solver + card editor. Vite + React 19 + TypeScript (strict). No backend, no router, no state library. Target: GitHub Pages (`vite.config.ts` has `base: './'`).
+
+## Commands
+- Gates (keep green): `npx tsc -b`, `npx vitest run`, `npx oxlint src` (one known warning: `src/Playground.tsx:30` no-unused-expressions).
+- Dev: `npm run dev`, http://localhost:5173. If the port is taken by another session's server, reuse it rather than starting a second one.
+- Vite sometimes serves a stale module after a big rewrite (blank page, "does not provide an export named 'default'"): touch the file.
+
+## Map (read a file only when you need it)
+- `src/App.tsx`: two tabs, Solver and Card playground.
+- `src/SolverView.tsx`: board in a fixed-size scroll window (zoom 0.4-2 via wheel/pinch/buttons, drag empty space pans, dragged card auto-scrolls at the edge; extent `MARGIN` cells), hand, goal cards (hover fades unrelated elements, Connections shows rings), placement.
+- `src/Playground.tsx`: card editor page (random/clear/save tools, validity pill, deck).
+- `src/deck.tsx`: `DEFAULT_CARDS` (presets), `loadCustom`/`storeCustom` (`os-deck`), `DeckView` (All/Game/Mine filter). Used by Playground (load) and Solver hand (+ adds).
+- `src/ControlsPanel.tsx`: `KeyboardIcon`, `TourIcon`, floating `ControlsPanel` (Playground `CONTROLS`, Solver `SOLVER_CONTROLS`).
+- Solver score: total above the goals sidebar, "+N" badge per goal card (goals not in play greyed, scored via `all` = every scorer). Sidebar order `GOAL_ORDER`.
+- `src/CardEditor.tsx` (largest file, ~1000 lines): palette, drag/drop, line drawing, selection + × delete, meteoroid rotate handle, card rotation, `CONTROLS` list, `TOUR` steps. Grep before reading.
+- `src/Tour.tsx`: spotlight tour, targets `[data-tour=...]`, portaled to body.
+- `src/GoalCards.tsx`: vector goal cards (300x300 viewBox).
+- `src/games/outerSpace/`: game logic. `types.ts` (Card, Move, RankedMove), `geometry.ts` (Q_ORIGIN, orient, rotateCard, cornerPoint, METEOROID_ANGLE), `board.ts` (evaluate, illegalReason), `scorers.ts`, `constellations.ts`, `validate.ts` (cardProblems), `solver.ts`, `layout.ts` (autoPlaceStars), `editing.ts` (addItem, moveElement, eraseElement, removeLine, setDirection), `CardSvg.tsx` (renderer + shared `<defs>` ids `os-*`), `presets.ts`, `casePresets.ts`. Tests sit beside the code (`*.test.ts`).
+
+## Geometry
+Card 200x200 user units, quadrant 100x100, order TL, TR, BL, BR. `orient()` turns quadrants clockwise; a card point turns (x,y) to (200-y, x). `rotateCard(card, n)` turns quadrants and lines together.
+
+## Card rules (never break)
+- Black-hole quadrant holds only a nebula background.
+- Meteoroids have 8 directions.
+- Max 2 stars per quadrant, never two of the same type.
+- Lines stay inside one quadrant, joining only its stars and corners.
+- Every star must reach a corner (`cardProblems`); an invalid card is an illegal move.
+
+## Scoring readings (unconfirmed by the user: ask before changing)
+See `RULES_ASSUMPTIONS.md`. Nebula, black-hole depth [0,1,3,5], connections 2 per shared line end, stars per chain, meteoroid flight.
+
+## UI conventions
+- `.palette` class styles tiles and toolbar buttons (42px; zoom 1.3 at >=1100px wide, card 440px instead of 320px).
+- Touch detection: `TOUCH` (`pointer: coarse`) in CardEditor; handles always show on touch, fade in near the pointer otherwise.
+- Floating UI (tour, controls panel) uses `createPortal` to `document.body` so `.palette` zoom does not leak in.
+- localStorage keys (wrap in try/catch): `os-tour-seen`, `os-solver-tour-seen` (first-visit tours), `os-deck` (saved playground cards, Card[]).
+
+## Working style
+Terse replies. Check UI changes in the browser before saying they work. End replies with a short skipped/risk line.
