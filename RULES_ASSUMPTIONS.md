@@ -13,13 +13,10 @@ Source: user brief plus secondary reviews. The official rulebook was not reachab
 - Depth 3 anywhere on the placed card: score first, then the whole card becomes a locked supermassive black hole (bhDepth 3). Converts once per move.
 - `Move.supermassive` / `PlacedCard.supermassive` can force-mark a card, for manual entry or photo detection (e.g. four black holes).
 - Full-card overlap (exactly covering one card) is allowed.
-- Star/nebula/black-hole quadrant combinations are all allowed; `starOnBlackHole` and `starOnNebula` config flags can forbid them (open question 3).
-- Solver label is "optimal" only when every active scorer is implemented. Otherwise "best estimate".
-
-## Not implemented yet
-
-- Nebula, meteoroid and constellation scorers (build steps 5 and 6).
-- The fifth scoring card: not identified in any source found.
-- Star types, constellation links, and "connection vertex" / "matching star in chain" mechanics (open questions 1, 2, 7). Reviews conflict on connection points: 1 pt per vertex vs 2 pts per connection.
-- Hand size (3 per the brief), end-game trigger, tie-breaks, and setup are outside the single-turn solver.
-- History replay throws on an illegal placement sequence. The UI shows the error.
+- A star may sit on a nebula but not on a black hole (`DEFAULT_CONFIG`: `starOnNebula: true`, `starOnBlackHole: false`; open question 3).
+- All five scoring cards are implemented (`GOALS` in `src/logic/scorers.ts`); each card's tooltip shows the rule and the reading below:
+  - Nebulas: 1 pt per quadrant in every nebula of the active colour that holds a quadrant of the placed card (full size, old quadrants included). Nebula colour is switchable.
+  - Connections: 2 pts per quadrant corner where a visible line end of the placed card meets a visible line end of another card (one per corner).
+  - Stars: chains = stars and corners joined by visible lines, across cards. Every chain holding a line of the placed card scores 1 pt per star whose type occurs at least twice in that chain.
+  - Meteoroids: only the placed card's meteoroids. Each flies quadrant by quadrant (8 directions) until it leaves the galaxy or enters a black hole: +1 per different nebula entered (either colour), +2 more if it ends in a black hole. Its own quadrant does not count.
+- Only goals in play count toward the total; the solver ranks every legal move (all rotations and spots of every hand card) by that total.
