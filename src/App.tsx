@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import Playground from './Playground';
-import SolverView from './SolverView';
+import { SharedDefs } from './components/GoalCards';
+import Playground from './components/Playground';
+import SolverView from './components/SolverView';
 
 type View = 'solver' | 'cards';
 
@@ -52,7 +53,10 @@ export default function App() {
         <h1>Outer Space</h1>
         <nav ref={navEl} className="app-nav" aria-label="Main">
           {TABS.map(([id, label, Icon]) => (
-            <button key={id} type="button" className="tab" aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>
+            <button key={id} type="button" className="tab" aria-current={view === id ? 'page' : undefined} onClick={() => {
+              setView(id);
+              window.scrollTo(0, 0); // new tab starts at the top; the scroll also repaints away leftovers of the old tab on phones
+            }}>
               {tab(label, Icon)}
             </button>
           ))}
@@ -67,6 +71,7 @@ export default function App() {
           <div className="app-nav-bar" style={{ left: span.left, width: span.width }} />
         </nav>
       </header>
+      <SharedDefs />
       <main>{view === 'cards' ? <Playground /> : <SolverView />}</main>
     </>
   );

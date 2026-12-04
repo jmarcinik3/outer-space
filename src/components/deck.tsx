@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CardSvg } from './games/outerSpace/CardSvg';
-import { autoPlaceStars } from './games/outerSpace/layout';
-import { PRESETS } from './games/outerSpace/presets';
-import type { Card } from './games/outerSpace/types';
+import { CardSvg } from './CardSvg';
+import { autoPlaceStars } from '../logic/layout';
+import { PRESETS } from '../logic/presets';
+import type { Card } from '../logic/types';
 
 // Cards that ship with the game (transcribed from photos), plus the user's own saved in localStorage.
 export const DEFAULT_CARDS: Card[] = PRESETS.map((p) => p.card);

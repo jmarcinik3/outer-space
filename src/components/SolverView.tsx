@@ -1,16 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
-import { CardSvg } from './games/outerSpace/CardSvg';
+import { CardSvg } from './CardSvg';
 import { ROTATE_CURSOR } from './cursors';
 import { GoalCardSvg } from './GoalCards';
-import { Board, connectionPoints, evaluate } from './games/outerSpace/board';
-import { exampleState } from './games/outerSpace/exampleBoard';
-import { key, keyX, keyY, makeMove, moveCells } from './games/outerSpace/geometry';
-import { GOALS, scorersFor } from './games/outerSpace/scorers';
-import { describe, solve } from './games/outerSpace/solver';
-import type { Move, OuterSpaceState, PlacedCard, Rot, ScorerId } from './games/outerSpace/types';
-import { cardProblems } from './games/outerSpace/validate';
-import type { Card } from './games/outerSpace/types';
+import { Board, connectionPoints, evaluate } from '../logic/board';
+import { exampleState } from '../logic/exampleBoard';
+import { key, keyX, keyY, makeMove, moveCells } from '../logic/geometry';
+import { GOALS, scorersFor } from '../logic/scorers';
+import { describe, solve } from '../logic/solver';
+import type { Move, OuterSpaceState, PlacedCard, Rot, ScorerId } from '../logic/types';
+import { cardProblems } from '../logic/validate';
+import type { Card } from '../logic/types';
 import { ControlsPanel, KeyboardIcon, RotateIcon, TourIcon } from './ControlsPanel';
 import { DeckView, loadCustom } from './deck';
 import { Tour } from './Tour';
@@ -148,6 +148,16 @@ export default function SolverView() {
     setFades((old) => (old === f ? old : f));
   };
   useEffect(updateFades);
+  const handRow = useRef<HTMLDivElement>(null);
+  const handDrag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const [handFades, setHandFades] = useState('');
+  const updateHandFades = () => {
+    const v = handRow.current;
+    if (!v) return;
+    const f = (v.scrollLeft > 1 ? 'l' : '') + (v.scrollLeft < v.scrollWidth - v.clientWidth - 1 ? 'r' : '');
+    setHandFades((old) => (old === f ? old : f));
+  };
+  useEffect(updateHandFades);
   const [turnDeg, setTurnDeg] = useState<number | null>(null); // exact cursor angle while rotating
 
   const board = useMemo(() => Board.replay(state.placed, state.config), [state]);
@@ -193,7 +203,12 @@ export default function SolverView() {
       const a = Math.atan2(e.clientY - t.cy, e.clientX - t.cx);
       setTurnDeg(t.rot0 * 90 + (((a - t.a0) * 180) / Math.PI));
       const rot = (((t.rot0 + Math.round(((a - t.a0) * 2) / Math.PI)) % 4) + 4) % 4;
-      setPose((p) => (p.rot === rot ? p : { ...p, rot: rot as Rot }));
+      if (rot !== pose.rot) {
+        const k = (rot - pose.rot + 4) % 4;
+        setPose((p) => ({ ...p, rot: rot as Rot }));
+        // same quick spin as a button turn, so the snap previews the new orientation
+        spinEl.current?.animate([{ transform: `rotate(${k === 3 ? 90 : k === 1 ? -90 : -180}deg)` }, { transform: 'rotate(0deg)' }], { duration: 160, easing: 'ease-out' });
+      }
       return;
     }
     if (!dragging.current) {
@@ -274,6 +289,19 @@ export default function SolverView() {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       zoomRef.current(zoomNow.current * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    };
+    v.addEventListener('wheel', onWheel, { passive: false });
+    return () => v.removeEventListener('wheel', onWheel);
+  }, []);
+  // Hand row: a vertical wheel scrolls it sideways; the page scrolls on once the row hits its end.
+  useEffect(() => {
+    const v = handRow.current!;
+    const onWheel = (e: WheelEvent) => {
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const max = v.scrollWidth - v.clientWidth;
+      if ((d < 0 && v.scrollLeft <= 0) || (d > 0 && v.scrollLeft >= max - 1)) return;
+      e.preventDefault();
+      v.scrollLeft += d;
     };
     v.addEventListener('wheel', onWheel, { passive: false });
     return () => v.removeEventListener('wheel', onWheel);
@@ -407,9 +435,11 @@ export default function SolverView() {
             cursor: 'pointer',
             borderRadius: small ? 8 : 14,
             opacity: on ? 1 : 0.4,
-            filter: glow ? 'drop-shadow(0 0 10px #ffd84a)' : on ? 'drop-shadow(0 0 6px #5aff9a88)' : 'grayscale(1)',
+            // box-shadow, not a drop-shadow filter: phone browsers left a green filter sliver on screen after the tab closed
+            boxShadow: glow ? '0 0 10px #ffd84a' : on ? '0 0 6px #5aff9a88' : undefined,
+            filter: on ? undefined : 'grayscale(1)',
             outline: on ? '2px solid #5aff9a' : '2px dashed #667',
-            transition: 'opacity .15s, filter .15s, width .15s, height .15s',
+            transition: 'opacity .15s, filter .15s, box-shadow .15s, width .15s, height .15s',
           }}
         >
           <GoalCardSvg
@@ -668,9 +698,32 @@ export default function SolverView() {
     if (pose.cardId === id) setPose({ ...pose, cardId: hand[0].id });
   };
   const handEl = (
-    <div data-tour="hand" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '8px 12px', background: '#15133f', border: '1px solid #445', borderRadius: 10, boxSizing: 'border-box' }}>
+    <div data-tour="hand" style={{ display: 'flex', alignItems: 'center', gap: 12, width: 0, minWidth: '100%', marginTop: 10, padding: '8px 12px', background: '#15133f', border: '1px solid #445', borderRadius: 10, boxSizing: 'border-box' }}>
         <b style={{ fontSize: 13, color: '#aab' }}>Hand</b>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {/* one row that scrolls sideways; an edge fades where more cards hide (padding keeps the lifted card and × badge inside the clip) */}
+        <div
+          ref={handRow}
+          className="no-scrollbar"
+          onScroll={updateHandFades}
+          // Mouse: click-drag scrolls the row (touch already swipes); a drag past 4px swallows the click so no card gets picked.
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse' && e.button === 0) handDrag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const d = handDrag.current;
+            if (!d || !(e.buttons & 1)) return;
+            if (Math.abs(e.clientX - d.x) > 4) d.moved = true;
+            if (d.moved) e.currentTarget.scrollLeft = d.left - (e.clientX - d.x);
+          }}
+          onPointerUp={() => setTimeout(() => (handDrag.current = null))}
+          onClickCapture={(e) => {
+            if (handDrag.current?.moved) e.stopPropagation();
+          }}
+          style={{
+            display: 'flex', gap: 8, flex: 1, minWidth: 0, overflowX: 'auto', padding: '14px 8px 4px', // lifted card (6px) + × badge (6px above it) + room
+            maskImage: `linear-gradient(to right, ${handFades.includes('l') ? 'transparent' : '#000'}, #000 24px, #000 calc(100% - 24px), ${handFades.includes('r') ? 'transparent' : '#000'})`,
+          }}
+        >
           {state.hand.map((c) => {
             const bad = cardProblems(c);
             return (
@@ -680,6 +733,7 @@ export default function SolverView() {
                 onClick={() => setPose({ ...pose, cardId: c.id })}
                 style={{
                   position: 'relative',
+                  flex: 'none',
                   cursor: 'pointer',
                   borderRadius: 6,
                   transform: c.id === card.id ? 'translateY(-6px)' : undefined,
@@ -714,7 +768,7 @@ export default function SolverView() {
             aria-label="Add a card from the deck"
             aria-expanded={deckOpen}
             onClick={() => setDeckOpen(!deckOpen)}
-            style={{ margin: 0, width: 80, height: 80, borderRadius: 6, border: '1px dashed #667', background: 'transparent', color: '#aab', fontSize: 28, cursor: 'pointer' }}
+            style={{ margin: 0, flex: 'none', width: 80, height: 80, borderRadius: 6, border: '1px dashed #667', background: 'transparent', color: '#aab', fontSize: 28, cursor: 'pointer' }}
           >
             +
           </button>

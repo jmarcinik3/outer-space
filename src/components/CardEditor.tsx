@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, PointerEvent, ReactNode } from 'react';
-import { CardSvg } from './games/outerSpace/CardSvg';
+import { CardSvg } from './CardSvg';
 import { ControlsPanel, KeyboardIcon, TourIcon } from './ControlsPanel';
 import { ROTATE_CURSOR } from './cursors';
 import { Tour } from './Tour';
 import type { TourStep } from './Tour';
-import { autoPlaceStars } from './games/outerSpace/layout';
+import { autoPlaceStars } from '../logic/layout';
 import {
   addItem,
   checkAdd,
@@ -16,12 +16,12 @@ import {
   overwrites,
   sameEndpoint as sameEp,
   setDirection,
-} from './games/outerSpace/editing';
-import type { EditEl, PaletteItem } from './games/outerSpace/editing';
-import { METEOROID_ANGLE, Q_ORIGIN, resolveEndpoint, rotateCard, turnDir } from './games/outerSpace/geometry';
-import type { P } from './games/outerSpace/geometry';
-import { STAR_TYPES } from './games/outerSpace/types';
-import type { Card, Dir, Endpoint, Segment } from './games/outerSpace/types';
+} from '../logic/editing';
+import type { EditEl, PaletteItem } from '../logic/editing';
+import { METEOROID_ANGLE, Q_ORIGIN, resolveEndpoint, rotateCard, turnDir } from '../logic/geometry';
+import type { P } from '../logic/geometry';
+import { STAR_TYPES } from '../logic/types';
+import type { Card, Dir, Endpoint, Segment } from '../logic/types';
 
 const DIRS: Dir[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const DIR_AT = Object.fromEntries(DIRS.map((d) => [METEOROID_ANGLE[d], d])) as Record<number, Dir>;
@@ -408,9 +408,12 @@ export function CardEditor({
       setTurnDeg(deg);
       const n = ((Math.round(deg / 90) % 4) + 4) % 4;
       if (n !== t.n) {
-        onTurn?.((n - t.n + 4) % 4);
+        const k = (n - t.n + 4) % 4;
+        onTurn?.(k);
         t.n = n;
         setCard(n ? rotateCard(t.card0, n) : t.card0);
+        // same quick spin as a button turn, so the snap previews the new orientation
+        cardBox.current?.animate([{ transform: `rotate(${k === 3 ? 90 : k === 1 ? -90 : -180}deg)` }, { transform: 'rotate(0deg)' }], { duration: 160, easing: 'ease-out' });
       }
       return;
     }

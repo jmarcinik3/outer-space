@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { CardEditor } from './CardEditor';
 import { DeckView, loadCustom, storeCustom } from './deck';
-import { cornerPoint } from './games/outerSpace/geometry';
+import { cornerPoint } from '../logic/geometry';
 import { RotateIcon } from './ControlsPanel';
-import { autoPlaceStars } from './games/outerSpace/layout';
-import { PRESETS } from './games/outerSpace/presets';
-import { STAR_TYPES, quad } from './games/outerSpace/types';
-import { cardProblems } from './games/outerSpace/validate';
-import type { Card, Dir, Endpoint, Quadrant, Quadrants, Segment, Star } from './games/outerSpace/types';
+import { autoPlaceStars } from '../logic/layout';
+import { PRESETS } from '../logic/presets';
+import { STAR_TYPES, quad } from '../logic/types';
+import { cardProblems } from '../logic/validate';
+import type { Card, Dir, Endpoint, Quadrant, Quadrants, Segment, Star } from '../logic/types';
 
 const BGS: Quadrant['background'][] = ['space', 'nebula-purple', 'nebula-green'];
 const DIRS: Dir[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -71,12 +71,7 @@ export default function Playground() {
             setCard(randomCard());
             setSupermassive(false);
           }}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
-              <rect x="3" y="3" width="18" height="18" rx="4" />
-              {[[8, 8], [16, 8], [12, 12], [8, 16], [16, 16]].map(([x, y]) => (
-                <circle key={`${x}${y}`} cx={x} cy={y} r="1.4" fill="currentColor" stroke="none" />
-              ))}
-            </svg>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><use href="#os-icon-random" /></svg>
             <span className="lbl">Random</span>
           </button>
           <button type="button" title="Rotate card (R)" aria-label="Rotate card" onClick={() => turn(1)}>
@@ -87,16 +82,11 @@ export default function Playground() {
             setCard(blank());
             setSupermassive(false);
           }}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
-            </svg>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><use href="#os-icon-clear" /></svg>
             <span className="lbl">Clear</span>
           </button>
           <button type="button" title={canSave ? 'Save card to deck' : 'Only a valid, non-empty card can be saved'} aria-label="Save card to deck" disabled={!canSave} onClick={() => setDeck([...deck, { ...card, id: Date.now() }])}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <rect x="4" y="3" width="12" height="16" rx="2" />
-              <path d="M8 21h10a2 2 0 0 0 2-2V7M10 8v6M7 11h6" />
-            </svg>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><use href="#os-icon-save" /></svg>
             <span className="lbl">Save</span>
           </button>
     </>

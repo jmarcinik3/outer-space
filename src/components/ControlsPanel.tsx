@@ -17,9 +17,8 @@ export const TourIcon = () => (
 
 // Looping arrow, ROTATE_CURSOR's shape mirrored so it points clockwise (the way the buttons turn the card).
 export const RotateIcon = () => (
-  <svg style={{ transform: 'scaleX(-1)' }} viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-    <path d="M5 12a7 7 0 1 1 2.2 5.1" />
-    <path d="M1.5 9.5l3.5 4.5 3.5-4.5z" fill="currentColor" />
+  <svg style={{ transform: 'scaleX(-1)' }} viewBox="0 0 24 24" width="22" height="22" aria-hidden>
+    <use href="#os-icon-rotate" />
   </svg>
 );
 

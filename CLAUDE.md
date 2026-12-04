@@ -5,21 +5,21 @@ Default subagents to model="haiku" for data gathering, model="sonnet" for analys
 Client-only helper for the card game Outer Space: best-move solver + card editor. Vite + React 19 + TypeScript (strict). No backend, no router, no state library. Target: GitHub Pages (`vite.config.ts` has `base: './'`).
 
 ## Commands
-- Gates (keep green): `npx tsc -b`, `npx vitest run`, `npx oxlint src` (one known warning: `src/Playground.tsx:30` no-unused-expressions).
+- Gates (keep green): `npx tsc -b`, `npx vitest run`, `npx oxlint src` (one known warning: `src/components/Playground.tsx:32` no-unused-expressions).
 - Dev: `npm run dev`, http://localhost:5173. If the port is taken by another session's server, reuse it rather than starting a second one.
 - Vite sometimes serves a stale module after a big rewrite (blank page, "does not provide an export named 'default'"): touch the file.
 
 ## Map (read a file only when you need it)
 - `src/App.tsx`: two tabs, Galaxy (SolverView) and Card Forge (Playground).
-- `src/SolverView.tsx`: board in a fixed-size scroll window (zoom 0.4-2 via wheel/pinch/buttons, drag empty space pans, dragged card auto-scrolls at the edge; extent `MARGIN` cells), hand, goal cards (hover fades unrelated elements, Connections shows rings), placement.
-- `src/Playground.tsx`: card editor page (random/clear/save tools, validity pill, deck).
-- `src/deck.tsx`: `DEFAULT_CARDS` (presets), `loadCustom`/`storeCustom` (`os-deck`), `DeckView` (All/Game/Mine filter). Used by Playground (load) and Solver hand (+ adds).
-- `src/ControlsPanel.tsx`: `KeyboardIcon`, `TourIcon`, floating `ControlsPanel` (Playground `CONTROLS`, Solver `SOLVER_CONTROLS`).
+- `src/components/SolverView.tsx`: board in a fixed-size scroll window (zoom 0.4-2 via wheel/pinch/buttons, drag empty space pans, dragged card auto-scrolls at the edge; extent `MARGIN` cells), hand, goal cards (hover fades unrelated elements, Connections shows rings), placement.
+- `src/components/Playground.tsx`: card editor page (random/clear/save tools, validity pill, deck).
+- `src/components/deck.tsx`: `DEFAULT_CARDS` (presets), `loadCustom`/`storeCustom` (`os-deck`), `DeckView` (All/Game/Mine filter). Used by Playground (load) and Solver hand (+ adds).
+- `src/components/ControlsPanel.tsx`: `KeyboardIcon`, `TourIcon`, floating `ControlsPanel` (Playground `CONTROLS`, Solver `SOLVER_CONTROLS`).
 - Solver score: total above the goals sidebar, "+N" badge per goal card (goals not in play greyed, scored via `all` = every scorer). Sidebar order `GOAL_ORDER`.
-- `src/CardEditor.tsx` (largest file, ~1000 lines): palette, drag/drop, line drawing, selection + × delete, meteoroid rotate handle, card rotation, `CONTROLS` list, `TOUR` steps. Grep before reading.
-- `src/Tour.tsx`: spotlight tour, targets `[data-tour=...]`, portaled to body.
-- `src/GoalCards.tsx`: vector goal cards (300x300 viewBox).
-- `src/games/outerSpace/`: game logic. `types.ts` (Card, Move, RankedMove), `geometry.ts` (Q_ORIGIN, orient, rotateCard, cornerPoint, METEOROID_ANGLE), `board.ts` (evaluate, illegalReason), `scorers.ts`, `constellations.ts`, `validate.ts` (cardProblems), `solver.ts`, `layout.ts` (autoPlaceStars), `editing.ts` (addItem, moveElement, eraseElement, removeLine, setDirection), `CardSvg.tsx` (renderer + shared `<defs>` ids `os-*`), `presets.ts`, `casePresets.ts`. Tests sit beside the code (`*.test.ts`).
+- `src/components/CardEditor.tsx` (largest file, ~1000 lines): palette, drag/drop, line drawing, selection + × delete, meteoroid rotate handle, card rotation, `CONTROLS` list, `TOUR` steps. Grep before reading.
+- `src/components/Tour.tsx`: spotlight tour, targets `[data-tour=...]`, portaled to body.
+- `src/components/GoalCards.tsx`: goal cards (`<use>` of `src/assets/goal-*.svg`, 300x300) + `SharedDefs` (one hidden svg in App). `src/assets/*.svg`: static art; `Defs` in `src/components/CardSvg.tsx` injects each file as `<symbol id="os-<name>">` (bh, smbh, met, star-*, goal-*, icon-*), `card-defs.svg` = shared gradients/filters.
+- Game logic in `src/logic/` (`CardSvg.tsx` is in `src/components/`): `types.ts` (Card, Move, RankedMove), `geometry.ts` (Q_ORIGIN, orient, rotateCard, cornerPoint, METEOROID_ANGLE), `board.ts` (evaluate, illegalReason), `scorers.ts`, `constellations.ts`, `validate.ts` (cardProblems), `solver.ts`, `layout.ts` (autoPlaceStars), `editing.ts` (addItem, moveElement, eraseElement, removeLine, setDirection), `CardSvg.tsx` (renderer + shared `<defs>` ids `os-*`), `presets.ts`, `casePresets.ts`. Tests sit beside the code (`*.test.ts`).
 
 ## Geometry
 Card 200x200 user units, quadrant 100x100, order TL, TR, BL, BR. `orient()` turns quadrants clockwise; a card point turns (x,y) to (200-y, x). `rotateCard(card, n)` turns quadrants and lines together.
