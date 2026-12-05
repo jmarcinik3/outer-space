@@ -20,9 +20,14 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
       const el = document.querySelector(`[data-tour="${step.target}"]`);
       el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       if (!el) return setBox(null);
+      // Phone: the fixed bottom nav covers the viewport's foot, so scroll the target clear of it.
+      const nav = document.querySelector('.app-nav');
+      const floor = nav && getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : window.innerHeight;
+      const over = el.getBoundingClientRect().bottom + 8 - floor;
+      if (over > 0) window.scrollBy(0, Math.min(over, el.getBoundingClientRect().top - 8));
       const r = el.getBoundingClientRect();
-      // Card goes below the target if there is room in the viewport, else above.
-      const below = r.bottom + 186 < window.innerHeight || r.top < 186;
+      // Card goes below the target if there is room above the nav, else above.
+      const below = r.bottom + 186 < floor || r.top < 186;
       setBox({ left: r.left + window.scrollX, top: r.top + window.scrollY, width: r.width, height: r.height, below });
     };
     measure();
