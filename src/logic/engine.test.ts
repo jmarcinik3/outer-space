@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Board, candidateOrigins, commit, evaluate, undo } from './board';
 import { key, makeMove, orient } from './geometry';
-import { blackHoleScorer } from './scorers';
+import { blackHoleScorer, scorersFor } from './scorers';
 import { solve } from './solver';
 import { DEFAULT_CONFIG, quad } from './types';
 import type { Card, OuterSpaceState, Quadrants } from './types';
@@ -124,5 +124,24 @@ describe('solver', () => {
     const r = solve(state(['blackHole']));
     expect(r[0].score).toBe(3);
     expect(r[0].label).toBe('optimal');
+  });
+});
+
+describe('nebulas', () => {
+  const neb = (id: number, qs: number[]): Card => ({
+    id,
+    quadrants: [0, 1, 2, 3].map((i) => quad({ background: qs.includes(i) ? 'nebula-green' : 'space' })) as Quadrants,
+  });
+  const N = scorersFor(['nebula'], 'green');
+  it('a one-quadrant nebula scores 0, two joined quadrants score 2', () => {
+    expect(evaluate(new Board(), makeMove(neb(1, [0]), 0, 0, 0), N).points).toBe(0);
+    expect(evaluate(new Board(), makeMove(neb(1, [0, 1]), 0, 0, 0), N).points).toBe(2);
+  });
+});
+
+describe('meteoroids', () => {
+  it('the nebula under the meteoroid counts', () => {
+    const c: Card = { id: 1, quadrants: [quad({ meteoroid: 'N', background: 'nebula-purple' }), quad(), quad(), quad()] as Quadrants };
+    expect(evaluate(new Board(), makeMove(c, 0, 0, 0), scorersFor(['meteoroid'], 'green')).points).toBe(1);
   });
 });

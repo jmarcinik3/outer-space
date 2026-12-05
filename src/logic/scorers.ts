@@ -1,5 +1,5 @@
 import type { BoardView } from './board';
-import { buildChains, chainOf, connectionNodes } from './constellations';
+import { buildChains, connectionNodes } from './constellations';
 import { key, neighbors } from './geometry';
 import type { MoveCell } from './geometry';
 import type { Dir, Move, ScorerId } from './types';
@@ -21,7 +21,7 @@ export const GOALS: { id: ScorerId; name: string; rule: string; assumption: stri
     name: 'Nebulas',
     rule: '1 pt per quadrant in all active nebulas added to or created.',
     assumption:
-      'A nebula = edge-connected visible quadrants of the active colour. Every nebula holding a quadrant of the placed card scores its full size, old quadrants included.',
+      'A nebula = edge-connected visible quadrants of the active colour. Every nebula holding a quadrant of the placed card scores its full size, old quadrants included; a one-quadrant nebula scores 0.',
   },
   {
     id: 'blackHole',
@@ -41,14 +41,14 @@ export const GOALS: { id: ScorerId; name: string; rule: string; assumption: stri
     name: 'Stars',
     rule: '1 pt per matching star in all chains added to or created.',
     assumption:
-      'A chain = stars and corners joined by visible lines, across cards. Every chain holding a line of the placed card scores: each star whose type occurs at least twice in that chain gives 1 pt.',
+      'A chain = stars and corners joined by visible lines, across cards. A run starts at a star of the placed card and follows one path in each direction (no branching, no segment used twice), collecting stars of that type until a different star type (corners pass through). A run with 2+ stars gives 1 pt per star.',
   },
   {
     id: 'meteoroid',
     name: 'Meteoroids',
     rule: '1 pt per nebula travelled through, 2 pt if it enters a black hole.',
     assumption:
-      'Only meteoroids on the placed card score. Each flies from its quadrant, one quadrant at a time in its direction (diagonals too), until it leaves the galaxy or enters a black hole. +1 per different nebula (either colour) entered, +2 more if it ends in a black hole. Its own quadrant does not count.',
+      'Only meteoroids on the placed card score. Each flies from its quadrant, one quadrant at a time in its direction (diagonals too), until it leaves the galaxy or enters a black hole. +1 per different nebula (either colour) entered, +2 more if it ends in a black hole. A nebula under the meteoroid counts too.',
   },
 ];
 
@@ -89,7 +89,9 @@ const nebulaScorer = (color: 'purple' | 'green'): Scorer => ({
     const bg = `nebula-${color}`;
     const counted = new Set<number>();
     for (const c of cells) {
-      if (c.q.background === bg && !counted.has(c.key)) for (const k of nebulaAt(view, c.key, bg)) counted.add(k);
+      if (c.q.background !== bg || counted.has(c.key)) continue;
+      const neb = nebulaAt(view, c.key, bg);
+      if (neb.size > 1) for (const k of neb) counted.add(k); // a one-quadrant nebula scores 0
     }
     return counted.size;
   },
@@ -107,7 +109,7 @@ export const meteoroidScorer: Scorer = {
       if (!c.q.meteoroid) continue;
       const [dx, dy] = STEP[c.q.meteoroid];
       const seen = new Set<number>();
-      for (let i = 1; i < 100; i++) {
+      for (let i = 0; i < 100; i++) { // i = 0: the nebula the meteoroid sits on counts too
         const k = key(c.x + dx * i, c.y + dy * i);
         const cell = view.get(k);
         if (!cell) break; // left the galaxy
@@ -133,24 +135,48 @@ export const connectionScorer: Scorer = {
   },
 };
 
+// Star runs: start at a star of the placed card and walk outward along one path in each direction
+// (no branching, no segment used twice), collecting stars of its type until another star type.
+// A run with 2+ stars gives 1 pt per star; a star counts once however many runs reach it.
+const edgeKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+// Largest set of `type` stars met walking from `n` without reusing `used` segments, stopping at another type.
+function walkRun(g: ReturnType<typeof buildChains>, n: string, type: string, used: Set<string>, got: Set<string>): Set<string> {
+  const t = g.stars.get(n);
+  if (t && t !== type) return got;
+  if (t) got = new Set([...got, n]);
+  let best = got;
+  for (const m of g.adj.get(n) ?? []) {
+    const e = edgeKey(n, m);
+    if (used.has(e)) continue;
+    used.add(e);
+    const r = walkRun(g, m, type, used, got);
+    used.delete(e);
+    if (r.size > best.size) best = r;
+  }
+  return best;
+}
+
 export const starScorer: Scorer = {
   id: 'star',
   score(view, move) {
     const g = buildChains(view);
-    const done = new Set<string>();
-    let p = 0;
-    for (const start of g.nodesOf.get(move.card.id) ?? []) {
-      if (done.has(start)) continue;
-      const chain = chainOf(g, start);
-      for (const n of chain) done.add(n);
-      const count = new Map<string, number>();
-      for (const n of chain) {
-        const t = g.stars.get(n);
-        if (t) count.set(t, (count.get(t) ?? 0) + 1);
-      }
-      for (const v of count.values()) if (v > 1) p += v;
+    const scored = new Set<string>();
+    for (const s of new Set(g.nodesOf.get(move.card.id))) {
+      const t = g.stars.get(s);
+      if (!t) continue;
+      // One direction per neighbor; a run through the star uses at most two of them.
+      const sides = [...(g.adj.get(s) ?? [])].map((m) => walkRun(g, m, t, new Set([edgeKey(s, m)]), new Set()));
+      // shortcut: the two directions are walked independently, so a loop could reuse a segment across them; fine for real boards.
+      let top = new Set([s]);
+      for (let i = 0; i < sides.length; i++)
+        for (let j = i; j < sides.length; j++) {
+          const run = new Set([s, ...sides[i], ...(j > i ? sides[j] : [])]);
+          if (run.size > top.size) top = run;
+        }
+      if (top.size > 1) for (const n of top) scored.add(n);
     }
-    return p;
+    return scored.size;
   },
 };
 

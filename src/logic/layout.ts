@@ -1,4 +1,4 @@
-import { Q_ORIGIN, STAR_OFFSET, meteoroidSegment, resolveEndpoint, starBehindMeteor } from './geometry';
+import { LAYOUT, Q_ORIGIN, STAR_OFFSET, crosses, dPS, meteoroidSegment, resolveEndpoint, segDist, starBehindMeteor } from './geometry';
 import type { P } from './geometry';
 import type { Card, Endpoint, Quadrants } from './types';
 
@@ -13,23 +13,11 @@ import type { Card, Endpoint, Quadrants } from './types';
 //                               picked so constellation lines stay clear of stars and each other
 //   4. two stars + meteoroid  : impossible card (rejected elsewhere); treated like case 3
 //   5. meteoroid only         : meteoroid centered (nothing to place)
-export { STAR_OFFSET };
+export { STAR_OFFSET, crosses, dPS, segDist };
 
 // Tie-break order for case 3: star 1 top-left, star 2 bottom-right first (as on the photographed cards).
 const PAIR_ORDER = [1, 5, 3, 7, 0, 4, 2, 6]; // k * 45 degrees; star 1 sits opposite that direction
 
-export const dPS = (p: P, a: P, b: P): number => {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const l2 = dx * dx + dy * dy;
-  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
-};
-const cross = (o: P, a: P, b: P) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-export const crosses = (a: P, b: P, c: P, d: P) =>
-  cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0;
-export const segDist = (a: P, b: P, c: P, d: P) =>
-  crosses(a, b, c, d) ? 0 : Math.min(dPS(a, c, d), dPS(b, c, d), dPS(c, a, b), dPS(d, a, b));
 const epKey = (e: Endpoint) =>
   'star' in e ? `s${e.q}.${e.star}` : 'wp' in e ? `w${e.q}.${e.wp}` : `p${e.x},${e.y}`;
 const unit = (deg: number): P => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
@@ -66,15 +54,17 @@ export function autoPlaceStars(card: Card): Card {
   const quadrants = card.quadrants.map((q) => ({ ...q, stars: q.stars.map((s) => ({ ...s })) })) as Quadrants;
   const work: Card = { ...card, quadrants };
   const pairs: number[] = [];
+  const order = PAIR_ORDER.filter((k) => LAYOUT.pairAxes === 'all' || (k % 2 === 1) === (LAYOUT.pairAxes === 'diagonal'));
+  const d = LAYOUT.pairOffset;
 
   const setPair = (qi: number, k: number) => {
     const [s0, s1] = quadrants[qi].stars;
     const [ux, uy] = unit(k * 45);
     if (s0 && s1) {
-      s0.x = 50 - STAR_OFFSET * ux;
-      s0.y = 50 - STAR_OFFSET * uy;
-      s1.x = 50 + STAR_OFFSET * ux;
-      s1.y = 50 + STAR_OFFSET * uy;
+      s0.x = 50 - d * ux;
+      s0.y = 50 - d * uy;
+      s1.x = 50 + d * ux;
+      s1.y = 50 + d * uy;
     }
   };
 
@@ -83,7 +73,7 @@ export function autoPlaceStars(card: Card): Card {
     if (!s0) return;
     if (s1) {
       pairs.push(qi);
-      setPair(qi, PAIR_ORDER[0]);
+      setPair(qi, order[0]);
     } else if (q.meteoroid) {
       [s0.x, s0.y] = starBehindMeteor(qi, q.meteoroid);
     } else {
@@ -94,8 +84,8 @@ export function autoPlaceStars(card: Card): Card {
   for (let pass = 0; pass < 2; pass++) {
     for (const qi of pairs) {
       let best = Infinity;
-      let bestK = PAIR_ORDER[0];
-      for (const k of PAIR_ORDER) {
+      let bestK = order[0];
+      for (const k of order) {
         setPair(qi, k);
         const pen = linePenalty(work);
         if (pen < best) {

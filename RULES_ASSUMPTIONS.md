@@ -15,8 +15,8 @@ Source: user brief plus secondary reviews. The official rulebook was not reachab
 - Full-card overlap (exactly covering one card) is allowed.
 - A star may sit on a nebula but not on a black hole (`DEFAULT_CONFIG`: `starOnNebula: true`, `starOnBlackHole: false`; open question 3).
 - All five scoring cards are implemented (`GOALS` in `src/logic/scorers.ts`); each card's tooltip shows the rule and the reading below:
-  - Nebulas: 1 pt per quadrant in every nebula of the active colour that holds a quadrant of the placed card (full size, old quadrants included). Nebula colour is switchable.
+  - Nebulas: 1 pt per quadrant in every nebula of the active colour that holds a quadrant of the placed card (full size, old quadrants included). A one-quadrant nebula scores 0. Nebula colour is switchable.
   - Connections: 2 pts per quadrant corner where a visible line end of the placed card meets a visible line end of another card (one per corner).
-  - Stars: chains = stars and corners joined by visible lines, across cards. Every chain holding a line of the placed card scores 1 pt per star whose type occurs at least twice in that chain.
-  - Meteoroids: only the placed card's meteoroids. Each flies quadrant by quadrant (8 directions) until it leaves the galaxy or enters a black hole: +1 per different nebula entered (either colour), +2 more if it ends in a black hole. Its own quadrant does not count.
+  - Stars: chains = stars and corners joined by visible lines, across cards. A run must include a star of the placed card. From that star it follows one path in each direction (no branching, no segment used twice), collecting stars of the same type until a different star type (corners pass through). A run with 2+ stars gives 1 pt per star; each star counts once (user-confirmed 2026-12-04).
+  - Meteoroids: only the placed card's meteoroids. Each flies quadrant by quadrant (8 directions) until it leaves the galaxy or enters a black hole: +1 per different nebula entered (either colour), +2 more if it ends in a black hole. A nebula under the meteoroid (its own quadrant) counts too.
 - Only goals in play count toward the total; the solver ranks every legal move (all rotations and spots of every hand card) by that total.

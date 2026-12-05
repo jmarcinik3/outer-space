@@ -150,7 +150,7 @@ export function CardSvg({
         rx="14"
         fill="none"
         stroke="#ffffff"
-        strokeOpacity="0.15"
+        strokeOpacity="0.35"
         strokeWidth="1.5"
       />
     </svg>

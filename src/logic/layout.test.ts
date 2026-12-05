@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Board, evaluate } from './board';
 import { CASE_PRESETS } from './casePresets';
-import { makeMove, segmentQuadrant } from './geometry';
+import { LAYOUT, makeMove, segmentQuadrant } from './geometry';
 import { STAR_OFFSET, autoPlaceStars } from './layout';
 import { PRESETS } from './presets';
 import { quad } from './types';
@@ -41,12 +41,12 @@ describe('star layout cases', () => {
     expect(at('E')).not.toEqual(at('N'));
   });
 
-  it('3. two stars: centered on the quadrant, each 1/3 from the center, opposite sides', () => {
+  it('3. two stars: centered on the quadrant, each LAYOUT.pairOffset from the center, opposite sides', () => {
     const [a, b] = first(quad({ stars: [star(), star('lime')] })) as [Star, Star];
     expect((a.x + b.x) / 2).toBeCloseTo(50);
     expect((a.y + b.y) / 2).toBeCloseTo(50);
-    expect(Math.hypot(a.x - 50, a.y - 50)).toBeCloseTo(STAR_OFFSET);
-    expect(Math.hypot(b.x - 50, b.y - 50)).toBeCloseTo(STAR_OFFSET);
+    expect(Math.hypot(a.x - 50, a.y - 50)).toBeCloseTo(LAYOUT.pairOffset);
+    expect(Math.hypot(b.x - 50, b.y - 50)).toBeCloseTo(LAYOUT.pairOffset);
   });
 
   it('3. the axis follows the lines', () => {

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { addItem, checkAdd, eraseElement, moveElement, planLine, removeLine, removeMeteor, rotateMeteor, routeAroundMeteor } from './editing';
-import { Q_ORIGIN, resolveEndpoint } from './geometry';
+import { LAYOUT, Q_ORIGIN, resolveEndpoint } from './geometry';
 import type { Dir, Segment } from './types';
 import { autoPlaceStars } from './layout';
 import { quad } from './types';
@@ -41,6 +41,8 @@ describe('black hole and nebula', () => {
 
 describe('lines around a meteoroid', () => {
   it('splits a line crossing the meteoroid at the star position, one third behind it', () => {
+    LAYOUT.bendMode = 'behind';
+    onTestFinished(() => { LAYOUT.bendMode = 'equal-min'; }); // this test covers the star-point bend, not the equal-arm default
     const c = autoPlaceStars(cardOf(quad({ meteoroid: 'E' })));
     const parts = routeAroundMeteor(c, diag, 1);
     expect(parts).toHaveLength(2);

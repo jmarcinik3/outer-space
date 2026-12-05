@@ -33,7 +33,6 @@ export function checkAdd(card: Card, item: PaletteItem, qi: number): string | nu
   if (q.blackHole) return `A black-hole quadrant cannot hold ${item.kind === 'star' ? 'stars' : 'a meteoroid'}.`;
   if (item.kind === 'star') {
     if (q.stars.length >= 2) return 'A quadrant holds at most 2 stars.';
-    if (q.stars.some((s) => s.type === item.type)) return 'A quadrant cannot hold two of the same star.';
     if (q.meteoroid && q.stars.length >= 1) return 'Two stars with a meteoroid is impossible.';
   } else {
     if (q.meteoroid) return 'This quadrant already has a meteoroid (drag its handle to rotate, or erase it).';

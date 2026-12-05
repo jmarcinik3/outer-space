@@ -11,8 +11,10 @@ import { describe, solve } from '../logic/solver';
 import type { Move, OuterSpaceState, PlacedCard, Rot, ScorerId } from '../logic/types';
 import { cardProblems } from '../logic/validate';
 import type { Card } from '../logic/types';
-import { ControlsPanel, KeyboardIcon, RotateIcon, TourIcon } from './ControlsPanel';
+import { ControlsPanel, KeyboardIcon, RotateIcon, TourIcon, UndoIcon } from './ControlsPanel';
+import { createPortal } from 'react-dom';
 import { DeckView, loadCustom } from './deck';
+import { useScrollRow } from './scrollRow';
 import { Tour } from './Tour';
 import type { TourStep } from './Tour';
 
@@ -38,6 +40,7 @@ const SOLVER_CONTROLS: [string, string][] = [
   ['Double-click / double-tap / R', 'Rotate a quarter turn (Shift+R turns the other way).'],
   ['Arrow keys', 'Move the card one quadrant.'],
   ['Enter', 'Place the card.'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo a placed card or a hand change.'],
   ['Scroll wheel / pinch', 'Zoom the board in or out (also the magnifier buttons).'],
   ['Drag empty space / one finger', 'Pan the board. A card dragged to the edge scrolls the board too.'],
   ['Click a goal card', 'Turn that goal on or off. The Nebulas icon flips its colour.'],
@@ -71,7 +74,8 @@ const SOLVER_TOUR: TourStep[] = [
   { target: 'total', title: 'Total', text: 'Points the waiting card scores where it sits, for the goals in play.' },
   { target: 'goals', title: 'Goal cards', text: 'Each shows what it adds right now; the best one glows gold. Click to put a goal in or out of play (greyed out). Hover to fade everything that goal ignores.' },
   { target: 'hand', title: 'Hand', text: 'Click a card to make it the waiting card. + adds one from the deck, × removes one.' },
-  { target: 'actions', title: 'Place and solve', text: 'Place card (or Enter) plays it. Find best move tries every card in your hand and makes the best one the waiting card, at its highest-scoring legal spot.' },
+  { target: 'actions', title: 'Place and solve', text: 'Place card (or Enter) plays it. Find best move makes the best card in your hand the waiting card, at its highest-scoring legal spot. Undo and redo step through placed cards and hand changes.' },
+  { target: 'moves', title: 'Best move per card', text: 'The best spot for each card in your hand. Hover a row to preview it on the board; click to keep it.' },
   { target: 'help', title: 'Keyboard shortcuts', text: 'Every control is listed here. Run this tour again with the ? button.' },
 ];
 
@@ -92,8 +96,37 @@ const Tile = ({ p, ghost, style, focus }: { p: PlacedCard; ghost?: boolean; styl
   </div>
 );
 
-export default function SolverView() {
-  const [state, setState] = useState<OuterSpaceState>(exampleState);
+export default function SolverView({ incoming }: { incoming?: Card | null }) {
+  const [state, setState] = useState<OuterSpaceState>(() => {
+    const s = exampleState();
+    if (!incoming) return s;
+    const id = Math.max(0, ...s.placed.map((p) => p.id), ...s.hand.map((h) => h.id)) + 1;
+    return { ...s, hand: [{ ...incoming, id }, ...s.hand] }; // first in hand, so it is the waiting card
+  });
+  // Undo history: placing and hand edits only (goal toggles are not undone).
+  type Snap = Pick<OuterSpaceState, 'placed' | 'hand'>;
+  const [past, setPast] = useState<Snap[]>([]);
+  const [future, setFuture] = useState<Snap[]>([]);
+  const snap = (): Snap => ({ placed: state.placed, hand: state.hand });
+  const commit = (next: OuterSpaceState) => {
+    setPast([...past, snap()]);
+    setFuture([]);
+    setState(next);
+  };
+  const undo = () => {
+    const p = past.at(-1);
+    if (!p) return;
+    setPast(past.slice(0, -1));
+    setFuture([snap(), ...future]);
+    setState({ ...state, ...p });
+  };
+  const redo = () => {
+    const f = future[0];
+    if (!f) return;
+    setFuture(future.slice(1));
+    setPast([...past, snap()]);
+    setState({ ...state, ...f });
+  };
   const [pose, setPose] = useState<Pose>({ cardId: state.hand[0]?.id ?? -1, rot: 0, x: 0, y: 1 });
   const dragging = useRef(false);
   const [hoverGoal, setHoverGoal] = useState<ScorerId>();
@@ -147,16 +180,7 @@ export default function SolverView() {
     setFades((old) => (old === f ? old : f));
   };
   useEffect(updateFades);
-  const handRow = useRef<HTMLDivElement>(null);
-  const handDrag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
-  const [handFades, setHandFades] = useState('');
-  const updateHandFades = () => {
-    const v = handRow.current;
-    if (!v) return;
-    const f = (v.scrollLeft > 1 ? 'l' : '') + (v.scrollLeft < v.scrollWidth - v.clientWidth - 1 ? 'r' : '');
-    setHandFades((old) => (old === f ? old : f));
-  };
-  useEffect(updateHandFades);
+  const handRow = useScrollRow();
   const [turnDeg, setTurnDeg] = useState<number | null>(null); // exact cursor angle while rotating
 
   const board = useMemo(() => Board.replay(state.placed, state.config), [state]);
@@ -306,19 +330,6 @@ export default function SolverView() {
     v.addEventListener('wheel', onWheel, { passive: false });
     return () => v.removeEventListener('wheel', onWheel);
   }, []);
-  // Hand row: a vertical wheel scrolls it sideways; the page scrolls on once the row hits its end.
-  useEffect(() => {
-    const v = handRow.current!;
-    const onWheel = (e: WheelEvent) => {
-      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const max = v.scrollWidth - v.clientWidth;
-      if ((d < 0 && v.scrollLeft <= 0) || (d > 0 && v.scrollLeft >= max - 1)) return;
-      e.preventDefault();
-      v.scrollLeft += d;
-    };
-    v.addEventListener('wheel', onWheel, { passive: false });
-    return () => v.removeEventListener('wheel', onWheel);
-  }, []);
   // Empty board: one pointer pans, two pinch-zoom. Card drags and rotations are left to their own handlers.
   const panDown = (e: PointerEvent<HTMLDivElement>) => {
     if (dragging.current || turning.current) return;
@@ -377,6 +388,15 @@ export default function SolverView() {
   useEffect(() => () => clearInterval(autoScroll.current), []);
 
   const show = (m: Move) => setPose({ cardId: m.card.id, rot: m.rot, x: m.x, y: m.y });
+  // Best spot for each hand card on its own, highest score first.
+  const perCard = useMemo(
+    () =>
+      state.hand
+        .map((c) => ({ c, best: solve({ ...state, hand: [c] }, { top: 1 })[0] }))
+        .sort((a, b) => (b.best?.score ?? -1) - (a.best?.score ?? -1)),
+    [state],
+  );
+  const held = useRef<Pose | null>(null); // pose to restore when a hovered row is left
   const findBest = () => {
     const top = solve(state, { top: 1 });
     if (top[0]) show(top[0].move);
@@ -386,7 +406,7 @@ export default function SolverView() {
     if (!result.legal) return;
     const hand = state.hand.filter((c) => c.id !== card.id);
     const placed: PlacedCard = { ...card, x: pose.x, y: pose.y, rot: pose.rot, supermassive: result.supermassive };
-    setState({ ...state, placed: [...state.placed, placed], hand });
+    commit({ ...state, placed: [...state.placed, placed], hand });
     setPose({ cardId: hand[0]?.id ?? -1, rot: 0, x: pose.x, y: pose.y });
   };
 
@@ -395,6 +415,12 @@ export default function SolverView() {
     const STEP: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.('input, textarea, select, button')) return;
+      if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
+        e.preventDefault();
+        if (e.key.toLowerCase() === 'y' || e.shiftKey) redo();
+        else undo();
+        return;
+      }
       if (e.key === 'r' || e.key === 'R') rotate(e.shiftKey ? -1 : 1);
       else if (e.key === 'Enter') place();
       else if (STEP[e.key]) {
@@ -410,6 +436,8 @@ export default function SolverView() {
   const reset = () => {
     const s = { ...exampleState(), activeScorers: state.activeScorers, nebulaColor: state.nebulaColor };
     setState(s);
+    setPast([]);
+    setFuture([]);
     setPose({ cardId: s.hand[0].id, rot: 0, x: 0, y: 1 });
   };
 
@@ -419,7 +447,7 @@ export default function SolverView() {
   const activeGoals = GOALS.filter((g) => state.activeScorers.includes(g.id));
   const total = activeGoals.reduce((n, g) => n + (result.breakdown[g.id] ?? 0), 0);
   const totalEl = (
-    <span style={{ fontSize: 22, fontWeight: 700, color: result.legal ? '#5aff9a' : '#ff5a5a' }}>{empty ? '—' : result.legal ? `+${total}` : '✗'}</span>
+    <span style={{ fontSize: 34, lineHeight: 1, fontWeight: 700, color: result.legal ? '#5aff9a' : '#ff5a5a' }}>{empty ? '—' : result.legal ? `+${total}` : '✗'}</span>
   );
   const ordered = GOAL_ORDER.map((id) => GOALS.find((g) => g.id === id)!);
   // The goal adding the most right now gets a gold glow.
@@ -507,10 +535,10 @@ export default function SolverView() {
     <div data-tour="board" style={{ position: 'relative', width: 0, minWidth: '100%' }}>
     <div
       ref={viewEl}
-      className="no-scrollbar"
+      className="no-scrollbar solver-board"
       onScroll={updateFades}
       style={{
-        width: '100%', aspectRatio: '1', overflow: 'auto', touchAction: 'none',
+        width: '100%', overflow: 'auto', touchAction: 'none',
         background: '#070816', border: '1px solid #445', borderRadius: 8, boxSizing: 'border-box',
       }}
       onPointerDown={panDown}
@@ -689,53 +717,42 @@ export default function SolverView() {
         <PlaceIcon />
         <span className="lbl">Place card</span>
       </button>
-      <button title="Find best move" aria-label="Find best move" onClick={findBest}>
+      <button title="Find best move" aria-label="Find best move" onClick={findBest} disabled={empty}>
         <BestIcon />
         <span className="lbl">Find best move</span>
       </button>
-      <button title="Reset example" aria-label="Reset example" onClick={reset}>
+      <span style={{ display: 'flex' }}>
+        <button title="Undo (Ctrl+Z)" aria-label="Undo" onClick={undo} disabled={!past.length}>
+          <UndoIcon />
+        </button>
+        <button title="Redo (Ctrl+Y)" aria-label="Redo" onClick={redo} disabled={!future.length}>
+          <UndoIcon redo />
+        </button>
+      </span>
+      <button title="New game" aria-label="New game" onClick={reset}>
         <ResetIcon />
-        <span className="lbl">Reset example</span>
+        <span className="lbl">New game</span>
       </button>
     </div>
   );
   // New ids stay unique across table and hand, so one deck card can be added more than once.
   const addToHand = (c: Card) => {
     const id = Math.max(0, ...state.placed.map((p) => p.id), ...state.hand.map((h) => h.id)) + 1;
-    setState({ ...state, hand: [...state.hand, { ...c, id }] });
+    commit({ ...state, hand: [...state.hand, { ...c, id }] });
     setPose({ ...pose, cardId: id });
   };
   const removeFromHand = (id: number) => {
     const hand = state.hand.filter((h) => h.id !== id);
-    setState({ ...state, hand });
+    commit({ ...state, hand });
     if (pose.cardId === id) setPose({ ...pose, cardId: hand[0].id });
   };
   const handEl = (
-    <div data-tour="hand" style={{ display: 'flex', alignItems: 'center', gap: 12, width: 0, minWidth: '100%', marginTop: 10, padding: '8px 12px', background: '#15133f', border: '1px solid #445', borderRadius: 10, boxSizing: 'border-box' }}>
+    <div data-tour="hand" className="hand-bar" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '8px 12px', background: '#0c0b26', border: '1px solid #445', borderRadius: 10, boxSizing: 'border-box' }}>
         <b style={{ fontSize: 13, color: '#aab' }}>Hand</b>
         {/* one row that scrolls sideways; an edge fades where more cards hide (padding keeps the lifted card and × badge inside the clip) */}
         <div
-          ref={handRow}
-          className="no-scrollbar"
-          onScroll={updateHandFades}
-          // Mouse: click-drag scrolls the row (touch already swipes); a drag past 4px swallows the click so no card gets picked.
-          onPointerDown={(e) => {
-            if (e.pointerType === 'mouse' && e.button === 0) handDrag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
-          }}
-          onPointerMove={(e) => {
-            const d = handDrag.current;
-            if (!d || !(e.buttons & 1)) return;
-            if (Math.abs(e.clientX - d.x) > 4) d.moved = true;
-            if (d.moved) e.currentTarget.scrollLeft = d.left - (e.clientX - d.x);
-          }}
-          onPointerUp={() => setTimeout(() => (handDrag.current = null))}
-          onClickCapture={(e) => {
-            if (handDrag.current?.moved) e.stopPropagation();
-          }}
-          style={{
-            display: 'flex', gap: 8, flex: 1, minWidth: 0, overflowX: 'auto', padding: '14px 8px 4px', // lifted card (6px) + × badge (6px above it) + room
-            maskImage: `linear-gradient(to right, ${handFades.includes('l') ? 'transparent' : '#000'}, #000 24px, #000 calc(100% - 24px), ${handFades.includes('r') ? 'transparent' : '#000'})`,
-          }}
+          {...handRow}
+          style={{ ...handRow.style, padding: '14px 8px 4px' }} // lifted card (6px) + × badge (6px above it) + room
         >
           {state.hand.map((c) => {
             const bad = cardProblems(c);
@@ -786,19 +803,40 @@ export default function SolverView() {
             +
           </button>
         </div>
+        {toolbar}
     </div>
   );
-  const deckEl = deckOpen && (
-    <div style={{ marginTop: 8, padding: '8px 12px', background: '#15133f', border: '1px solid #445', borderRadius: 10, maxWidth: 560 }}>
-      <DeckView custom={loadCustom()} onPick={addToHand} pickTitle="Add to hand" initial="custom" />
-    </div>
+  // Deck popup: a grid of deck cards over the page; stays open so several cards can be added. Esc, ×, or the backdrop closes it.
+  const deckEl = deckOpen && createPortal(
+    <div
+      onClick={() => setDeckOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && setDeckOpen(false)}
+      style={{ position: 'fixed', inset: 0, zIndex: 50, background: '#000a', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 8 }}
+    >
+      <div
+        role="dialog"
+        aria-label="Add a card from the deck"
+        onClick={(e) => e.stopPropagation()}
+        style={{ position: 'relative', width: 'min(640px, 100%)', maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto', borderRadius: 10, boxShadow: '0 6px 24px #000a' }}
+      >
+        <button
+          type="button"
+          autoFocus
+          aria-label="Close deck"
+          onClick={() => setDeckOpen(false)}
+          style={{ position: 'absolute', top: 6, right: 8, zIndex: 1, margin: 0, padding: '2px 8px' }}
+        >
+          ×
+        </button>
+        <DeckView custom={loadCustom()} onPick={addToHand} pickTitle="Add to hand" initial="all" grid />
+      </div>
+    </div>,
+    document.body,
   );
-  const row: CSSProperties = { display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-start' };
-  // Goal cards in a sidebar right of the board; on phones a row of five above it.
-  const side = !narrow;
+
   const toolsEl = (
-    <div className="palette" style={{ flexWrap: 'nowrap', alignItems: 'center', marginBottom: 8 }}>
-      <span data-tour="zoom" style={{ display: 'inline-flex', gap: 'inherit' }}>
+    <div className="palette board-tools" style={{ position: 'absolute', top: 8, right: 8, zIndex: 9, flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'center' }}>
+      <span data-tour="zoom" style={{ display: 'inline-flex', flexDirection: 'column', gap: 'inherit' }}>
       <button type="button" title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(1.25)}>
         <ZoomIcon plus />
         <span className="lbl">Zoom in</span>
@@ -824,31 +862,63 @@ export default function SolverView() {
     </div>
   );
   const totalBox = (
-    <div data-tour="total" style={{ margin: '0 0 8px', fontSize: 13, color: '#aab', maxWidth: side ? 160 : undefined }}>
-      Total {totalEl}
+    <div data-tour="total" className="solver-total">
+      <span>Total</span>
+      {totalEl}
+    </div>
+  );
+  const movesEl = (
+    <div data-tour="moves" className="solver-moves">
+      <b style={{ fontSize: 13, color: '#aab' }}>Best move per card</b>
+      {perCard.map(({ c, best }) => {
+        const on = best && pose.cardId === c.id && pose.rot === best.move.rot && pose.x === best.move.x && pose.y === best.move.y;
+        const parts = best ? Object.entries(evaluate(board, best.move, scorers).breakdown).filter(([, v]) => v) : [];
+        return (
+          <button
+            key={c.id}
+            type="button"
+            className={on ? 'on' : undefined}
+            disabled={!best}
+            onMouseEnter={() => {
+              if (!best) return;
+              held.current = pose;
+              show(best.move);
+            }}
+            onMouseLeave={() => {
+              if (held.current) setPose(held.current);
+              held.current = null;
+            }}
+            onClick={() => {
+              held.current = null;
+              if (best) show(best.move);
+            }}
+          >
+            <CardSvg card={c} size={48} />
+            <span>
+              {best ? parts.map(([id, v]) => `${GOALS.find((g) => g.id === id)?.name ?? id} +${v}`).join(' · ') || 'No points' : 'No legal spot'}
+            </span>
+            <b>{best ? `+${best.score}` : '—'}</b>
+          </button>
+        );
+      })}
     </div>
   );
   return (
-    <div>
+    <div className="solver">
       {help && <ControlsPanel items={SOLVER_CONTROLS} onClose={() => setHelp(false)} />}
-      <div style={row}>
-        {/* one column width: the widest of tool row, board, hand and dock; all stretch to it */}
-        <div style={{ display: 'grid', width: 'fit-content', maxWidth: '100%', minWidth: 'min(560px, calc(100vw - 32px))' }}>
-          {toolsEl}
-          {!side && totalBox}
-          {!side && <div style={{ marginBottom: 10, width: 0, minWidth: '100%' }}>{goals(rowSize, 5)}</div>}
-          {boardEl_}
-          {handEl}
-          {toolbar}
-          {deckEl}
-        </div>
-        {side && (
-          <div>
-            {totalBox}
-            {goals(130, 1)}
-          </div>
-        )}
+      <div className="solver-goals">
+        {totalBox}
+        {narrow ? goals(rowSize, 5) : goals(110, 1)}
       </div>
+      <div className="solver-center">
+        <div style={{ position: 'relative' }}>
+          {boardEl_}
+          {toolsEl}
+        </div>
+        {handEl}
+        {deckEl}
+      </div>
+      {movesEl}
     </div>
   );
 }

@@ -75,6 +75,20 @@ describe('connections and stars', () => {
     const pink = mk(3, [{ stars: [star('pink')] }, {}, {}, {}], b.lines);
     expect(pts([[a, 0, 0]], [pink, 2, 0], 'star').points).toBe(0);
   });
+  it('a different star type between two golds breaks the run', () => {
+    const split = mk(6, [{ stars: [star('gold'), star('pink')] }, {}, {}, {}], [
+      { a: { q: 0, star: 0 }, b: { q: 0, star: 1 } },
+      { a: { q: 0, star: 1 }, b: cornerPoint(0, 2) },
+    ]);
+    expect(pts([[a, 0, 0]], [split, 2, 0], 'star').points).toBe(0);
+  });
+  it('a line-only card scores no run, even if it joins two golds', () => {
+    const bridge = mk(9, [{ stars: [star('gold')] }, {}, {}, {}], [{ a: { q: 0, star: 0 }, b: cornerPoint(0, 2) }]);
+    const line = mk(10, [{}, {}, {}, {}], [{ a: cornerPoint(2, 0), b: cornerPoint(2, 2) }]);
+    // A's gold reaches vertex (2,1); line card's left edge runs (2,1)-(2,2); its first gold would sit there too.
+    expect(pts([[a, 0, 0]], [line, 2, 0], 'star').points).toBe(0);
+    expect(pts([[a, 0, 0]], [bridge, 2, 0], 'star').points).toBe(2);
+  });
   it('turning the card moves its line ends', () => {
     // Printed top-right star, line to its top-left corner; one clockwise turn puts that corner at (x+2, y+1).
     const r = mk(4, [{}, { stars: [star('gold')] }, {}, {}], [{ a: { q: 1, star: 0 }, b: cornerPoint(1, 0) }]);

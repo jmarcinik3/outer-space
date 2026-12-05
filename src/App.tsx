@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { SharedDefs } from './components/GoalCards';
 import Playground from './components/Playground';
 import SolverView from './components/SolverView';
+import type { Card } from './logic/types';
 
 type View = 'solver' | 'cards';
 
@@ -26,6 +27,7 @@ const TABS: [View, string, () => React.JSX.Element][] = [
 
 export default function App() {
   const [view, setView] = useState<View>('solver');
+  const [tryCard, setTryCard] = useState<Card | null>(null); // Forge card sent to the Solver hand
   const navEl = useRef<HTMLElement>(null);
   // Span of the active tab inside the nav; the green bar and the green copy of the labels slide to it.
   const [span, setSpan] = useState({ left: 0, width: 0, total: 0 });
@@ -55,6 +57,7 @@ export default function App() {
           {TABS.map(([id, label, Icon]) => (
             <button key={id} type="button" className="tab" aria-current={view === id ? 'page' : undefined} onClick={() => {
               setView(id);
+              setTryCard(null);
               window.scrollTo(0, 0); // new tab starts at the top; the scroll also repaints away leftovers of the old tab on phones
             }}>
               {tab(label, Icon)}
@@ -72,7 +75,19 @@ export default function App() {
         </nav>
       </header>
       <SharedDefs />
-      <main>{view === 'cards' ? <Playground /> : <SolverView />}</main>
+      <main>
+        {view === 'cards' ? (
+          <Playground
+            onTry={(c) => {
+              setTryCard(c);
+              setView('solver');
+              window.scrollTo(0, 0);
+            }}
+          />
+        ) : (
+          <SolverView incoming={tryCard} />
+        )}
+      </main>
     </>
   );
 }

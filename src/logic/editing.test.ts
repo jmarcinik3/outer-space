@@ -20,7 +20,7 @@ describe('checkAdd', () => {
   });
   it('allows 2 stars max, and not with a meteoroid', () => {
     expect(checkAdd(cardOf(quad({ stars: [star('lime')] })), gold, 0)).toBeNull();
-    expect(checkAdd(cardOf(quad({ stars: [star()] })), gold, 0)).toMatch(/same star/);
+    expect(checkAdd(cardOf(quad({ stars: [star()] })), gold, 0)).toBeNull(); // two of the same star is allowed
     expect(checkAdd(cardOf(quad({ stars: [star(), star()] })), gold, 0)).toMatch(/at most 2/);
     expect(checkAdd(cardOf(quad({ meteoroid: 'N', stars: [star('lime')] })), gold, 0)).toMatch(/impossible/);
     expect(checkAdd(cardOf(quad({ stars: [star(), star()] })), met, 0)).toMatch(/impossible/);

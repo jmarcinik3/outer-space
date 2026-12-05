@@ -16,6 +16,12 @@ export const TourIcon = () => (
 );
 
 // Looping arrow, ROTATE_CURSOR's shape mirrored so it points clockwise (the way the buttons turn the card).
+export const UndoIcon = ({ redo = false }: { redo?: boolean }) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={redo ? { transform: 'scaleX(-1)' } : undefined}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+  </svg>
+);
 export const RotateIcon = () => (
   <svg style={{ transform: 'scaleX(-1)' }} viewBox="0 0 24 24" width="22" height="22" aria-hidden>
     <use href="#os-icon-rotate" />

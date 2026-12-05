@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DragEvent, PointerEvent, ReactNode } from 'react';
 import { CardSvg } from './CardSvg';
 import { ControlsPanel, KeyboardIcon, TourIcon } from './ControlsPanel';
@@ -40,7 +40,7 @@ type Drag = { mode: 'move'; el: EditEl; from: P; moved: boolean; dup: boolean } 
 
 // Guided tour of every control, in the order a new user meets them.
 const TOUR: TourStep[] = [
-  { target: 'stars', title: 'Palette', text: 'Drag a star, black hole or nebula onto a quadrant. Or click it (or press its number, 1–7), then click a quadrant. Esc drops it.' },
+  { target: 'stars', title: 'Palette', text: 'Drag a star, nebula or black hole onto a quadrant. Or click it (or press its number, 1–7), then click a quadrant. Esc drops it.' },
   { target: 'meteors', title: 'Meteoroids', text: 'Drag a meteoroid onto a quadrant; each tile is one of the 8 directions it can fly.' },
   { target: 'supermassive', title: 'Supermassive black hole', text: 'Drag this tile (or press 8) onto the card to turn the whole card into a supermassive black hole. It replaces everything on the card.' },
   { target: 'card', title: 'Move and select', text: 'Drag anything on the card to another quadrant. Shift+drag duplicates it. Click it to select it, click again to deselect. Arrow keys move the selection between quadrants. Right-click a quadrant for a menu of items that fit there.' },
@@ -61,7 +61,7 @@ const CONTROLS: [string, string][] = [
   ['Arrow keys', 'Move the selection to the next quadrant'],
   ['Drag item', 'Move it to another quadrant; drop off the card to erase'],
   ['Shift+drag item', 'Duplicate it into another quadrant'],
-  ['1–8', 'Pick the numbered palette item (Esc drops it)'],
+  ['1–8', 'Pick a palette item: 1–4 stars, 5–6 nebulas, 7 black hole, 8 supermassive black hole (Esc drops it)'],
   ['Drag big black hole tile', 'Make the card a supermassive black hole (replaces everything)'],
   ['Drag from a corner', 'Draw a line to a corner or star in the same quadrant'],
   ['Drag meteoroid handle', 'Turn the meteoroid'],
@@ -71,17 +71,22 @@ const CONTROLS: [string, string][] = [
   ['Esc', 'Cancel line, drop palette item, clear selection'],
 ];
 
-// Palette items other than meteoroids, in key order 1-7.
+// Palette items other than meteoroids, in key order 1-7 (the order they appear in the palette).
 const ITEMS: PaletteItem[] = [
   ...STAR_TYPES.map((type) => ({ kind: 'star', type }) as PaletteItem),
-  { kind: 'blackhole' },
   { kind: 'nebula', color: 'purple' },
   { kind: 'nebula', color: 'green' },
+  { kind: 'blackhole' },
 ];
 const FAR: P = [-999, -999]; // cursor position when the pointer is off the editor
 // Touch screens have no hover, so handles that fade in near the pointer stay visible there.
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+// Below this width card, palette and deck sidebar do not fit side by side (card would drop under ~310px): stacked layout. Keep in sync with index.css (.pal-groups media query).
+const NARROW = 900;
+// From here up to NARROW (tablet, landscape phone): smaller card and palette side by side. Keep in sync with index.css.
+const MID = 620;
 const PAD = 30; // px around the card, so rotate dots and the rotate zone stay clear of the layout
+const STATUS_ROOM = 132; // px kept under the card for the validity line, stats and hint (they may grow; the card does not jump)
 
 const itemOf = (c: Card, el: EditEl): PaletteItem => {
   const q = c.quadrants[el.q];
@@ -161,6 +166,8 @@ export function CardEditor({
   smRot = 0,
   onTurn,
   extra,
+  deck,
+  hl = null,
   tools,
 }: {
   card: Card; // stored card
@@ -172,27 +179,57 @@ export function CardEditor({
   smRot?: number;
   onTurn?: (n: number) => void; // whole card turned n quarter turns clockwise
   extra?: ReactNode; // controls the page wants placed under the card
+  deck?: (sidebar: boolean) => ReactNode; // wide: right sidebar (grid); narrow: under everything (row)
+  hl?: number | null; // quadrant to outline (hovered problem)
   tools?: (turn: (n: 1 | 3) => void) => ReactNode; // buttons the page wants in the tool row; `turn` rotates with the spin
 }) {
   const overlay = useRef<SVGSVGElement>(null);
   const cardBox = useRef<HTMLDivElement>(null);
-  // Narrow: card as wide as the 7-icon palette row (7 x 42px tiles + 6 x 6px gaps), so their edges line up.
+  // Narrow (phone): card fills the width.
   const fit = () =>
-    window.innerWidth < 620
-      ? Math.min(7 * 42 + 6 * 6, window.innerWidth - 32)
+    window.innerWidth < NARROW
+      ? Math.min(window.innerWidth - 32 - 2 * 14, 560) // 14px per side keeps the corner rotate dots on screen; capped so tablet-width windows keep the card on screen
       : Math.max(200, Math.min(window.innerWidth >= 1100 ? WIDE_SIZE : SIZE, window.innerWidth - 2 * PAD - 40));
   const [size, setSize] = useState(fit);
-  // Too narrow for palette and card side by side: palette groups flow in rows above the card.
-  const isNarrow = () => window.innerWidth < 620;
+  const band = (14 * 200) / size; // rotate band outside the card: 14px at any card size, so it stays off nearby buttons
+  // Too narrow for columns: tools, card, palette groups, deck stack.
+  const isNarrow = () => window.innerWidth < NARROW;
   const [narrow, setNarrow] = useState(isNarrow);
+  const isMid = () => window.innerWidth >= MID && window.innerWidth < NARROW;
+  const [mid, setMid] = useState(isMid);
+  const phone = narrow && !mid;
   useEffect(() => {
     const onResize = () => {
-      setSize(fit());
+      if (isNarrow() && !isMid()) setSize(fit()); // wide and mid: sized from the card column below
       setNarrow(isNarrow());
+      setMid(isMid());
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  // Wide: card as big as its column allows and short enough to fit on screen; deck sidebar as tall as the screen allows.
+  const colRef = useRef<HTMLDivElement>(null);
+  const [deckMax, setDeckMax] = useState(400);
+  useLayoutEffect(() => {
+    const col = colRef.current;
+    if (phone || !col) return;
+    const measure = () => {
+      // mid: card fits beside the palette and within the screen height (landscape phone)
+      if (mid) return setSize(Math.max(180, Math.floor(Math.min(col.clientWidth - 2 * PAD, window.innerHeight - 24))));
+      const top = col.getBoundingClientRect().top + window.scrollY;
+      const room = window.innerHeight - top - STATUS_ROOM;
+      setSize(Math.max(260, Math.floor(Math.min(col.clientWidth - 2 * PAD, room))));
+      setDeckMax(Math.max(240, window.innerHeight - top - 16));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(col);
+    window.addEventListener('resize', measure); // a height-only resize does not change the column
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [phone, mid]);
   const [armed, setArmed] = useState<PaletteItem | null>(null); // click-to-place fallback for touch
   const [dragItem, setDragItem] = useState<PaletteItem | null>(null); // HTML5 drag from the palette
   const [drag, setDrag] = useState<Drag | null>(null); // pointer drag of something already on the card
@@ -509,12 +546,15 @@ export function CardEditor({
         >
           {!start && (
             <path
-              d="M-18 -18H218V218H-18ZM0 0V200H200V0Z"
+              d={`M${-band} ${-band}H${200 + band}V${200 + band}H${-band}ZM0 0V200H200V0Z`}
               fillRule="evenodd"
               fill="transparent"
               style={{ cursor: ROTATE_CURSOR }}
               onPointerDown={startTurn}
             />
+          )}
+          {hl !== null && (
+            <rect x={Q_ORIGIN[hl][0] + 1.5} y={Q_ORIGIN[hl][1] + 1.5} width={97} height={97} rx={4} fill="none" stroke="#ffe066" strokeWidth={3} pointerEvents="none" />
           )}
           {Q_ORIGIN.map(([ox, oy], qi) => {
             let fill = 'transparent';
@@ -724,7 +764,7 @@ export function CardEditor({
                     r="6"
                     fill="#fff"
                     stroke="#222"
-                    style={{ cursor: 'alias' }}
+                    style={{ cursor: ROTATE_CURSOR }}
                     onPointerDown={startRotate(qi)}
                   >
                     <title>Drag to rotate the meteoroid</title>
@@ -765,7 +805,7 @@ export function CardEditor({
 
           {/* rotate handles sit just outside the card corners so they never cover line corners */}
           {!start && !moving &&
-            [[-8, -8], [208, -8], [-8, 208], [208, 208]].map(([hx, hy]) => (
+            [[-band / 2, -band / 2], [200 + band / 2, -band / 2], [-band / 2, 200 + band / 2], [200 + band / 2, 200 + band / 2]].map(([hx, hy]) => (
               <circle
                 key={`t${hx}${hy}`}
                 cx={hx}
@@ -863,18 +903,19 @@ export function CardEditor({
       onClick={() => setHelp(!help)}
     >
       <KeyboardIcon />
-      <span className="lbl">Controls</span>
     </button>
   );
   const helpEl = help && <ControlsPanel items={CONTROLS} onClose={() => setHelp(false)} />;
-  const modesEl = (vertical = false) => (
-      <div className="palette" role="toolbar" aria-label="Tools" style={{ flexWrap: 'nowrap', ...(vertical ? { flexDirection: 'column' } : {}) }}>
-        {tools && <span data-tour="tools" style={{ display: 'inline-flex', flexDirection: 'inherit', gap: 6 }}>{tools(turn)}</span>}
-        {helpBtn}
-        <button type="button" title="Tour of the controls" aria-label="Tour of the controls" onClick={() => setTour(true)}>
-          <TourIcon />
-          <span className="lbl">Tour</span>
-        </button>
+  // One tool row; Controls and Tour sit at its right end.
+  const modesEl = () => (
+      <div className="palette" role="toolbar" aria-label="Tools" style={{ flexWrap: 'wrap' }}>
+        {tools && <span data-tour="tools" style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6 }}>{tools(turn)}</span>}
+        <span style={{ display: 'inline-flex', gap: 6, marginLeft: 'auto' }}>
+          {helpBtn}
+          <button type="button" title="Tour of the controls" aria-label="Tour of the controls" onClick={() => setTour(true)}>
+            <TourIcon />
+          </button>
+        </span>
         {tour && <Tour steps={TOUR} onClose={endTour} />}
       </div>
   );
@@ -885,42 +926,32 @@ export function CardEditor({
           msg?.text}
       </p>
   );
+  const tiles = (kind: PaletteItem['kind']) =>
+    ITEMS.filter((item) => item.kind === kind).map((item) => (
+      <div key={label(item)} {...paletteProps(item)}>
+        <KeyBadge item={item} />
+        <PaletteIcon item={item} />
+      </div>
+    ));
+  // Labeled groups in one panel (see .pal-groups in index.css).
   const paletteEl = (
-    <>
-      <div className="palette" data-tour="stars">
-        {STAR_TYPES.map((type) => {
-          const item: PaletteItem = { kind: 'star', type };
-          return (
-            <div key={type} {...paletteProps(item)}>
-              <KeyBadge item={item} />
-              <PaletteIcon item={item} />
-            </div>
-          );
-        })}
-        {ITEMS.filter((item) => item.kind !== 'star').map(
-          (item) => (
-            <div key={label(item)} {...paletteProps(item)}>
-              <KeyBadge item={item} />
-              <PaletteIcon item={item} />
-            </div>
-          ),
-        )}
+    <div className="pal-groups">
+      <div data-tour="stars" className="pal-items">
+        <section>
+          <h4>{phone ? 'Stars / Nebulas' : 'Stars'}</h4>
+          <div className="palette">{tiles('star')}</div>
+        </section>
+        <section>
+          <h4>Nebulas</h4>
+          <div className="palette">{tiles('nebula')}</div>
+        </section>
       </div>
-      {/* meteor directions with the supermassive black hole to their right, at every width */}
-      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-      <div className="palette" data-tour="meteors" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)', justifyContent: 'start' }}>
-        {GRID.map((dir, n) => {
-          if (!dir) return <span key={n} />;
-          const item: PaletteItem = { kind: 'meteor', dir };
-          return (
-            <div key={dir} {...paletteProps(item)}>
-              <PaletteIcon item={item} />
-            </div>
-          );
-        })}
-      </div>
-      <div className="palette">
-        <div
+      <div className="pal-items">
+      <section>
+        <h4>{phone ? 'Black holes / Meteoroids' : 'Black holes'}</h4>
+        <div className="palette" style={{ alignItems: 'flex-start' }}>
+          {tiles('blackhole')}
+          <div
           draggable
           data-tour="supermassive"
           title="Supermassive black hole (replaces everything on the card)"
@@ -944,10 +975,25 @@ export function CardEditor({
             <rect width="200" height="200" rx="14" fill="#070a2a" />
             <use href="#os-smbh" width="200" height="200" />
           </svg>
+          </div>
         </div>
+      </section>
+      <section>
+        <h4>Meteoroids</h4>
+      <div className="palette" data-tour="meteors" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)', justifyContent: 'start' }}>
+        {GRID.map((dir, n) => {
+          if (!dir) return <span key={n} />;
+          const item: PaletteItem = { kind: 'meteor', dir };
+          return (
+            <div key={dir} {...paletteProps(item)}>
+              <PaletteIcon item={item} />
+            </div>
+          );
+        })}
       </div>
+      </section>
       </div>
-    </>
+    </div>
   );
 
   const cardCol = (
@@ -956,34 +1002,50 @@ export function CardEditor({
       <div style={{ marginTop: 14 - PAD, padding: `0 ${PAD}px` }}>{extra}</div>
     </div>
   );
-  const statusUnder = <div style={{ padding: `0 ${PAD}px`, maxWidth: size }}>{statusEl}</div>;
-  // Narrow screens: tool row, palette rows, card, then the instructions under the card.
+  const statusUnder = <div style={{ padding: `0 ${PAD}px`, maxWidth: size, margin: '0 auto' }}>{statusEl}</div>;
+  // Narrow screens (phone): tool row, card, instructions, palette groups, deck.
   if (narrow)
     return (
       <div>
         {/* oxlint-disable-next-line react/refs -- turn() reads cardBox only on click */}
         {modesEl()}
         {helpEl}
-        <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, alignItems: 'flex-start' }}>{paletteEl}</div>
-        {/* pull left by the handle padding so card and deck edges sit flush with the palette */}
-        <div style={{ marginLeft: -PAD }}>{cardCol}</div>
-        {statusUnder}
+        {/* centered; the column is wider than the page by the handle padding and overflows evenly */}
+        {mid ? (
+          // two columns: card (shrinks to the space left) and palette
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+            <div ref={colRef} style={{ flex: '1 1 0', minWidth: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: -PAD + 6 }}>{cardCol}</div>
+              {statusUnder}
+            </div>
+            {paletteEl}
+          </div>
+        ) : (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>{cardCol}</div>
+            {statusUnder}
+            {paletteEl}
+          </>
+        )}
+        <div style={{ marginTop: 12 }}>{deck?.(false)}</div>
       </div>
     );
-  // Wide: tools in a strip on the card's left, palette on its right, instructions under the card.
+  // Wide: tool row over card column (card, validity), palette, deck sidebar (see .forge in index.css).
   return (
-    <div>
+    <div className="forge">
       {helpEl}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        {/* oxlint-disable-next-line react/refs -- turn() reads cardBox only on click */}
-        {modesEl(true)}
-        {/* pull up by the handle padding so the card's top edge lines up with the first row of icons */}
-        <div style={{ marginTop: -PAD }}>
-          {cardCol}
-          {statusUnder}
+      {/* oxlint-disable-next-line react/refs -- turn() reads cardBox only on click */}
+      <div className="forge-tools">{modesEl()}</div>
+      <div ref={colRef} className="forge-card">
+        {/* pull up by the handle padding so the card sits close under the tool row */}
+        <div style={{ width: size + 2 * PAD, margin: `${-PAD + 6}px auto 0` }}>
+          <div style={{ padding: PAD }}>{cardEl}</div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column' }}>{paletteEl}</div>
+        <div style={{ marginTop: 14 - PAD }}>{extra}</div>
+        {statusUnder}
       </div>
+      <div className="forge-pal">{paletteEl}</div>
+      <div className="forge-deck" style={{ maxHeight: deckMax }}>{deck?.(true)}</div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Card, Endpoint } from './types';
 
-const QNAME = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+export const QNAME = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 
 const nodeKey = (e: Endpoint): string =>
   'star' in e ? `s${e.q}.${e.star}` : 'wp' in e ? `w${e.q}.${e.wp}` : `c${e.x},${e.y}`;
@@ -16,9 +16,6 @@ export function cardProblems(card: Card): string[] {
   for (const l of card.lines ?? []) link(nodeKey(l.a), nodeKey(l.b));
 
   const out: string[] = [];
-  card.quadrants.forEach((q, qi) => {
-    if (q.stars.length === 2 && q.stars[0].type === q.stars[1].type) out.push(`${QNAME[qi]} quadrant has two of the same star`);
-  });
   card.quadrants.forEach((q, qi) =>
     q.stars.forEach((_, si) => {
       const start = `s${qi}.${si}`;
