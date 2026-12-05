@@ -237,7 +237,7 @@ export function CardEditor({
   const [start, setStartRaw] = useState<Endpoint | null>(null);
   const [hoverEp, setHoverEp] = useState<Endpoint | null>(null);
   const [cursor, setCursor] = useState<P>(FAR);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const drawFrom = useRef<Endpoint | null>(null); // set synchronously so a fast press-release still completes
   const setStart = setStartRaw;
@@ -919,13 +919,6 @@ export function CardEditor({
         {tour && <Tour steps={TOUR} onClose={endTour} />}
       </div>
   );
-  const statusEl = (
-      <p className={msg?.ok ? 'ok' : msg ? 'error' : ''} role="status">
-        {rubberErr ??
-          (erasing ? 'Release to erase.' : null) ??
-          msg?.text}
-      </p>
-  );
   const tiles = (kind: PaletteItem['kind']) =>
     ITEMS.filter((item) => item.kind === kind).map((item) => (
       <div key={label(item)} {...paletteProps(item)}>
@@ -1002,7 +995,6 @@ export function CardEditor({
       <div style={{ marginTop: 14 - PAD, padding: `0 ${PAD}px` }}>{extra}</div>
     </div>
   );
-  const statusUnder = <div style={{ padding: `0 ${PAD}px`, maxWidth: size, margin: '0 auto' }}>{statusEl}</div>;
   // Narrow screens (phone): tool row, card, instructions, palette groups, deck.
   if (narrow)
     return (
@@ -1016,14 +1008,12 @@ export function CardEditor({
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <div ref={colRef} style={{ flex: '1 1 0', minWidth: 0 }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginTop: -PAD + 6 }}>{cardCol}</div>
-              {statusUnder}
             </div>
             {paletteEl}
           </div>
         ) : (
           <>
             <div style={{ display: 'flex', justifyContent: 'center' }}>{cardCol}</div>
-            {statusUnder}
             {paletteEl}
           </>
         )}
@@ -1042,7 +1032,6 @@ export function CardEditor({
           <div style={{ padding: PAD }}>{cardEl}</div>
         </div>
         <div style={{ marginTop: 14 - PAD }}>{extra}</div>
-        {statusUnder}
       </div>
       <div className="forge-pal">{paletteEl}</div>
       <div className="forge-deck" style={{ maxHeight: deckMax }}>{deck?.(true)}</div>
